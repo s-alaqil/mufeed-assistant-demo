@@ -95,6 +95,41 @@ class AssistantOpenAITests(unittest.TestCase):
         self.assertEqual(len(self.state["bookings"]), 1)
 
     @patch("assistant.classify_message")
+    def test_booking_and_service_follow_up_survive_policy_misclassification(self, classify):
+        classify.return_value = intent(policy_topic="booking")
+        first = get_assistant_reply("أريد حجز موعد", self.state, "test-key")
+        self.assertIn("الخدمة", first)
+        self.assertEqual(self.state["flow"]["type"], "create")
+
+        classify.return_value = intent(policy_topic="services")
+        second = get_assistant_reply("ابي احجز موعد بكره عند دكتور محمد", self.state, "test-key")
+        self.assertIn("لا يدعم اختيار طبيب", second)
+        self.assertEqual(self.state["flow"]["date"], (date.today() + timedelta(days=1)).isoformat())
+
+        third = get_assistant_reply("فحص اسنان", self.state, "test-key")
+        self.assertIn("الوقت", third)
+        self.assertEqual(self.state["flow"]["service"], "فحص أسنان")
+        final = get_assistant_reply("10:30", self.state, "test-key")
+        self.assertIn("دون تحديد طبيب", final)
+        self.assertIn("هل تؤكد", final)
+        self.assertEqual(len(self.state["bookings"]), 1)
+
+    @patch("assistant.classify_message")
+    def test_policy_questions_are_not_treated_as_booking_requests(self, classify):
+        classify.return_value = intent(policy_topic="booking")
+        reply = get_assistant_reply("كيف احجز موعد؟", self.state, "test-key")
+        self.assertEqual(reply, POLICIES_AR["booking"])
+        self.assertIsNone(self.state["flow"])
+
+    @patch("assistant.classify_message")
+    def test_policy_question_during_booking_does_not_consume_service(self, classify):
+        self.state["flow"] = {"type": "create"}
+        classify.return_value = intent(policy_topic="services")
+        reply = get_assistant_reply("ما هي خدمات العيادة؟", self.state, "test-key")
+        self.assertEqual(reply, POLICIES_AR["services"])
+        self.assertEqual(self.state["flow"], {"type": "create"})
+
+    @patch("assistant.classify_message")
     def test_invalid_date_is_rejected(self, classify):
         classify.return_value = intent(
             intent="create_booking", service="فحص أسنان",

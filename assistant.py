@@ -79,6 +79,43 @@ def _extract_service(text: str) -> str | None:
     return None
 
 
+def _explicit_booking_request(text: str) -> bool:
+    if any(word in text for word in COMPLAINT_MARKERS):
+        return False
+    if re.search(r"\b(?:كيف|شلون|ازاي|شروط|سياسه|how|policy)\b", text):
+        return False
+    if re.search(r"\b(?:لا|ما|مو|dont|don't|not)\s+(?:اريد|ابي|ابغى|احجز|حجز|want|book)\b", text):
+        return False
+    return bool(re.search(
+        r"\b(?:(?:اريد|ابي|ابغى|ابغي|ارغب|احتاج)\s+(?:ان\s+)?(?:احجز|حجز)"
+        r"|احجز\s+(?:لي\s+)?موعد"
+        r"|book\s+(?:an?\s+)?appointment)\b",
+        text,
+    ))
+
+
+def _standalone_service(text: str) -> str | None:
+    text = text.strip(" .،,!?؟")
+    for service, aliases in SERVICE_ALIASES.items():
+        if text in {_normalize(service), *(_normalize(alias) for alias in aliases)}:
+            return service
+    return None
+
+
+def _is_flow_detail(text: str, flow_type: str, service: str | None) -> bool:
+    if flow_type == "create" and service:
+        return True
+    if flow_type in {"create", "reschedule"} and (
+        re.fullmatch(r"(?:غدا|بكره|بكرة|بعد غد|بعد بكره|بعد بكرة|20\d{2}-\d{2}-\d{2})", text)
+        or re.fullmatch(r"(?:(?:الوقت|الساعه|الساعة|time)\s*)?\d{1,2}:\d{2}", text)
+    ):
+        return True
+    return bool(
+        flow_type in {"cancel", "reschedule", "refund"}
+        and re.fullmatch(r"mf[\s-]*[a-z0-9]{3,8}", text)
+    )
+
+
 def _extract_date(text: str) -> str | None:
     match = re.search(r"\b(20\d{2}-\d{2}-\d{2})\b", text)
     if match:
@@ -191,7 +228,7 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
         state["flow"] = None
         return (
             f"سأحجز **{request.service.value}** بتاريخ "
-            f"**{request.appointment_date.isoformat()}** الساعة "
+            f"**{request.appointment_date.isoformat()}** دون تحديد طبيب، الساعة "
             f"**{request.appointment_time.strftime('%H:%M')}**. هل تؤكد؟ أجب بنعم أو لا."
         )
 
@@ -349,6 +386,23 @@ def _get_rule_based_assistant_reply(user_text: str, state: Any) -> str:
 
 
 def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) -> str:
+    normalized = _normalize(user_text)
+    if intent.intent in {"policy_query", "greeting"}:
+        detail = normalized.strip(" .،,!?؟")
+        service = _standalone_service(detail)
+        current_flow = state.get("flow") or {}
+        if _explicit_booking_request(normalized):
+            intent = intent.model_copy(update={"intent": "create_booking"})
+        elif current_flow and _is_flow_detail(detail, current_flow["type"], service):
+            flow_intents = {
+                "create": "create_booking", "reschedule": "reschedule",
+                "cancel": "cancel", "refund": "refund",
+            }
+            updates = {"intent": flow_intents[current_flow["type"]]}
+            if service:
+                updates["service"] = service
+            intent = intent.model_copy(update=updates)
+
     if intent.intent == "policy_query":
         return POLICIES_AR[intent.policy_topic or "unknown"]
     if intent.intent == "complaint":
@@ -376,10 +430,12 @@ def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) ->
             ).service.value
         except ValidationError as exc:
             return validation_message(exc, intent.service)
-    if intent.appointment_date:
-        flow["date"] = intent.appointment_date
-    if intent.appointment_time:
-        flow["time"] = intent.appointment_time
+    appointment_date = intent.appointment_date or _extract_date(normalized)
+    appointment_time = intent.appointment_time or _extract_time(normalized)
+    if appointment_date:
+        flow["date"] = appointment_date
+    if appointment_time:
+        flow["time"] = appointment_time
     booking_id = _extract_booking_id(user_text)
     if booking_id:
         flow["booking_id"] = booking_id
@@ -387,7 +443,10 @@ def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) ->
         flow["reported_no_show"] = True
 
     state["flow"] = flow
-    return _prepare_flow(state, flow, "")
+    reply = _prepare_flow(state, flow, "")
+    if flow_type == "create" and re.search(r"\b(?:دكتور\w*|طبيب\w*|doctor|dr)\b", normalized):
+        return "الحجز التجريبي لا يدعم اختيار طبيب أو التحقق من توفره.\n\n" + reply
+    return reply
 
 
 def get_assistant_reply(user_text: str, state: Any, api_key: str | None = None) -> str:
