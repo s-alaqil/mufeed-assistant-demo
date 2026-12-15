@@ -31,6 +31,7 @@ SERVICE_ALIASES = {
 SERVICE_REQUEST_WORDS = {
     "اريد",
     "ابغى",
+    "ابغي",
     "ابي",
     "احتاج",
     "احجز",
@@ -39,6 +40,7 @@ SERVICE_REQUEST_WORDS = {
     "جديد",
     "خدمه",
 }
+COMPLAINT_MARKERS = ("مشك", "شكوى", "شكايه")
 
 
 def _normalize(text: str) -> str:
@@ -256,6 +258,14 @@ def get_assistant_reply(user_text: str, state: Any) -> str:
     normalized = _normalize(user_text)
     if state.get("pending_action"):
         return _handle_pending_action(user_text, state)
+
+    if any(marker in normalized for marker in COMPLAINT_MARKERS):
+        state["flow"] = None
+        return (
+            "آسف لسماع ذلك. أنا مساعد تجريبي ولا أستطيع الوصول إلى سجلات "
+            "الزيارات أو تسجيل شكوى فعلية. للحجز أو تعديل الموعد أو الإلغاء، "
+            "اكتب ما تريد وسأساعدك."
+        )
 
     current_flow = state.get("flow")
     if current_flow:

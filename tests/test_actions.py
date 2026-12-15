@@ -142,6 +142,24 @@ class BookingActionTests(unittest.TestCase):
         self.assertEqual(state["flow"]["type"], "create")
         self.assertIsNone(state["pending_action"])
 
+    def test_colloquial_booking_request_does_not_get_read_as_a_service(self):
+        state = {"bookings": self.bookings, "pending_action": None, "flow": None}
+
+        reply = get_assistant_reply("أبغى أحجز", state)
+
+        self.assertIn("الخدمة", reply)
+        self.assertNotIn("غير متاحة", reply)
+        self.assertEqual(state["flow"]["type"], "create")
+
+    def test_complaint_during_booking_flow_is_not_read_as_a_service(self):
+        state = {"bookings": self.bookings, "pending_action": None, "flow": None}
+        get_assistant_reply("أبغى أحجز", state)
+
+        reply = get_assistant_reply("أمس جيت وصارت مشكلة", state)
+
+        self.assertIn("مساعد تجريبي", reply)
+        self.assertIsNone(state["flow"])
+
     def test_rule_based_assistant_answers_no_show_policy(self):
         state = {"bookings": self.bookings, "pending_action": None, "flow": None}
         reply = get_assistant_reply("ما سياسة عدم الحضور؟", state)
