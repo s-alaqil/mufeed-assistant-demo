@@ -334,7 +334,9 @@ def main() -> None:
         render_message(st.session_state.messages[-1])
 
         with st.chat_message("assistant", avatar="🦷"):
-            with st.spinner("مفيد يجهّز الرد…"):
+            with st.spinner(
+                "مفيد يتواصل مع النموذج (مهلة 15 ثانية، ثم يحاول الرد محليًا)…"
+            ):
                 reply = get_assistant_reply(
                     prompt,
                     st.session_state,

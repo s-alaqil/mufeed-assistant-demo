@@ -306,6 +306,13 @@ def _get_rule_based_assistant_reply(user_text: str, state: Any) -> str:
         state["flow"] = None
         return POLICIES_AR["doctors"]
 
+    if any(
+        phrase in normalized
+        for phrase in ("شروط الاسترداد", "سياسة الاسترداد", "رسوم الاسترداد")
+    ):
+        state["flow"] = None
+        return POLICIES_AR["refund"]
+
     if any(marker in normalized for marker in COMPLAINT_MARKERS):
         state["flow"] = None
         return COMPLAINT_RESPONSES_AR[_complaint_type(normalized)]
@@ -401,5 +408,9 @@ def get_assistant_reply(
     try:
         intent = classify_message(api_key, user_text, state)
     except OpenRouterError as exc:
-        return str(exc)
+        local_reply = _get_rule_based_assistant_reply(user_text, state)
+        return (
+            f"تعذر الاتصال بالنموذج المجاني: {exc}\n\n"
+            f"هذا رد محلي محدود: {local_reply}"
+        )
     return _handle_model_intent(state, intent)

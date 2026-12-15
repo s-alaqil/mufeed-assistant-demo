@@ -13,6 +13,7 @@ from schemas import AssistantIntent
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 FREE_MODEL = "openrouter/free"
+REQUEST_TIMEOUT_SECONDS = 15
 
 
 class OpenRouterError(RuntimeError):
@@ -83,15 +84,23 @@ def classify_message(api_key: str, user_text: str, state: Any) -> AssistantInten
     )
 
     try:
-        with urlopen(request, timeout=45) as response:
+        with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             response_body = response.read()
     except HTTPError as exc:
+        if exc.code == 429:
+            raise OpenRouterError(
+                "النموذج المجاني مشغول أو بلغ حد الاستخدام المؤقت. حاول لاحقًا."
+            ) from exc
+        if exc.code in {401, 403}:
+            raise OpenRouterError(
+                "رفض OpenRouter مفتاح API. تحقق من صحة OPENROUTER_API_KEY."
+            ) from exc
         raise OpenRouterError(
-            f"رفض OpenRouter الطلب (HTTP {exc.code}). تحقق من المفتاح وتوفر النموذج المجاني."
+            f"رفض OpenRouter الطلب (HTTP {exc.code}). حاول مرة أخرى لاحقًا."
         ) from exc
-    except (URLError, TimeoutError) as exc:
+    except (URLError, TimeoutError, OSError) as exc:
         raise OpenRouterError(
-            "تعذر الاتصال بـOpenRouter الآن. حاول مرة أخرى بعد قليل."
+            f"تعذر الاتصال بـOpenRouter خلال {REQUEST_TIMEOUT_SECONDS} ثانية."
         ) from exc
 
     try:

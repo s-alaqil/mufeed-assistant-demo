@@ -1,10 +1,16 @@
 import json
 import unittest
 from datetime import date, timedelta
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from assistant import get_assistant_reply
-from openrouter_client import FREE_MODEL, classify_message
+from openrouter_client import (
+    FREE_MODEL,
+    REQUEST_TIMEOUT_SECONDS,
+    OpenRouterError,
+    classify_message,
+)
 from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
 from schemas import AssistantIntent
 
@@ -134,6 +140,57 @@ class OpenRouterTests(unittest.TestCase):
 
         self.assertEqual(reply, COMPLAINT_RESPONSES_AR["waiting_time"])
         self.assertIsNone(state["flow"])
+
+    def test_api_timeout_is_bounded_and_reported(self):
+        state = {"messages": [], "flow": None}
+
+        with patch(
+            "openrouter_client.urlopen",
+            side_effect=TimeoutError,
+        ) as mocked_urlopen:
+            with self.assertRaisesRegex(OpenRouterError, "15 ثانية"):
+                classify_message("test-key", "مرحبا", state)
+
+        self.assertEqual(
+            mocked_urlopen.call_args.kwargs["timeout"],
+            REQUEST_TIMEOUT_SECONDS,
+        )
+
+    def test_rate_limit_has_actionable_error(self):
+        state = {"messages": [], "flow": None}
+        rate_limit = HTTPError(
+            "https://openrouter.ai/api/v1/chat/completions",
+            429,
+            "Too Many Requests",
+            hdrs=None,
+            fp=None,
+        )
+
+        with patch("openrouter_client.urlopen", side_effect=rate_limit):
+            with self.assertRaisesRegex(OpenRouterError, "بلغ حد الاستخدام"):
+                classify_message("test-key", "مرحبا", state)
+
+    def test_failed_model_request_falls_back_to_local_reply_with_error(self):
+        state = {
+            "bookings": {},
+            "pending_action": None,
+            "flow": None,
+            "messages": [],
+        }
+
+        with patch(
+            "assistant.classify_message",
+            side_effect=OpenRouterError("انتهت مهلة الاتصال"),
+        ):
+            reply = get_assistant_reply(
+                "أريد حجز موعد",
+                state,
+                api_key="test-key",
+            )
+
+        self.assertIn("تعذر الاتصال بالنموذج المجاني", reply)
+        self.assertIn("لإكمال الحجز التجريبي", reply)
+        self.assertEqual(state["flow"]["type"], "create")
 
 
 if __name__ == "__main__":
