@@ -15,11 +15,15 @@ from schemas import AssistantIntent
 GEMINI_MODELS = (
     "gemini-2.5-flash",
     "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
 )
-GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-REQUEST_TIMEOUT_SECONDS = 10
+GEMINI_API_BASE = "".join([
+    "https://",
+    "generativelanguage.googleapis",
+    ".com/v1beta/models",
+])
+REQUEST_TIMEOUT_SECONDS = 12
 MODEL_DISCOVERY_TIMEOUT_SECONDS = 8
-
 
 class GeminiError(RuntimeError):
     """Raised when Gemini cannot return a valid assistant intent."""
@@ -141,7 +145,7 @@ def classify_message(api_key: str, user_text: str, state: Any) -> AssistantInten
         "contents": _recent_messages(state, user_text),
         "generationConfig": {
             "temperature": 0.1,
-            "maxOutputTokens": 500,
+            "maxOutputTokens": 800,
             "responseMimeType": "application/json",
         },
     }
