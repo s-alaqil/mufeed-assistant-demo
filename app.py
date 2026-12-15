@@ -4,7 +4,14 @@ import os
 from typing import Any
 
 import streamlit as st
-from openai import OpenAI, OpenAIError
+from openai import (
+    APIConnectionError,
+    AuthenticationError,
+    NotFoundError,
+    OpenAI,
+    OpenAIError,
+    RateLimitError,
+)
 
 from actions import seed_bookings
 from assistant import get_assistant_reply
@@ -267,10 +274,35 @@ def main() -> None:
                         st.session_state,
                         prompt,
                     )
-                except OpenAIError:
+                except AuthenticationError:
                     st.error(
-                        "تعذر الاتصال بخدمة الذكاء الاصطناعي. تحقق من مفتاح API "
-                        "والحصة المتاحة ثم حاول مجددًا."
+                        "مفتاح OpenAI API غير صالح أو ملغى. راجع قيمة "
+                        "OPENAI_API_KEY في Secrets الخاصة بهذا التطبيق."
+                    )
+                    return
+                except RateLimitError:
+                    st.error(
+                        "لا توجد حصة API متاحة أو وصلت إلى حد الاستخدام. "
+                        "تحقق من الفوترة والحدود في منصة OpenAI."
+                    )
+                    return
+                except NotFoundError:
+                    st.error(
+                        f"النموذج «{MODEL}» غير متاح لحسابك. تحقق من "
+                        "OPENAI_MODEL أو صلاحية النموذج."
+                    )
+                    return
+                except APIConnectionError:
+                    st.error(
+                        "تعذر الاتصال بخدمة OpenAI. تحقق من اتصال التطبيق "
+                        "وحاول مجددًا."
+                    )
+                    return
+                except OpenAIError as exc:
+                    st.error(
+                        "رفضت خدمة OpenAI الطلب "
+                        f"({type(exc).__name__}, HTTP {exc.status_code or 'غير محدد'}). "
+                        "راجع سجل التطبيق في Streamlit لمزيد من التفاصيل."
                     )
                     return
                 st.markdown(reply)
