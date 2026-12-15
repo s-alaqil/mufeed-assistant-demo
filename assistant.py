@@ -15,15 +15,17 @@ from actions import (
     prepare_reschedule,
 )
 from schemas import (
+    AssistantIntent,
     AppointmentRequest,
     RescheduleRequest,
     ServiceSelection,
     validation_message,
 )
+from openai_client import OpenAIError, classify_message
 from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
 
-AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok"}
-NEGATIVE = {"لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel"}
+AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok", "aywa", "aiwa", "na3am"}
+NEGATIVE = {"لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel", "la2"}
 SERVICE_ALIASES = {
     "فحص أسنان": ("فحص", "كشف", "معاينة"),
     "تنظيف أسنان": ("تنظيف",),
@@ -288,7 +290,7 @@ def _handle_pending_action(user_text: str, state: Any) -> str:
     return result["message"]
 
 
-def get_assistant_reply(user_text: str, state: Any) -> str:
+def _get_rule_based_assistant_reply(user_text: str, state: Any) -> str:
     normalized = _normalize(user_text)
     if state.get("pending_action"):
         return _handle_pending_action(user_text, state)
@@ -344,3 +346,58 @@ def get_assistant_reply(user_text: str, state: Any) -> str:
     return (
         "أستطيع مساعدتك في **حجز موعد** أو **تعديل موعد** أو **إلغاء حجز**، "
     )
+
+
+def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) -> str:
+    if intent.intent == "policy_query":
+        return POLICIES_AR[intent.policy_topic or "unknown"]
+    if intent.intent == "complaint":
+        return COMPLAINT_RESPONSES_AR[intent.complaint_type or "other"]
+    if intent.intent == "greeting":
+        return "أهلًا بك! كيف أستطيع مساعدتك في خدمات العيادة التجريبية؟"
+
+    flow_type = {
+        "create_booking": "create",
+        "reschedule": "reschedule",
+        "cancel": "cancel",
+        "refund": "refund",
+    }[intent.intent]
+    current_flow = state.get("flow")
+    flow = (
+        dict(current_flow)
+        if current_flow and current_flow.get("type") == flow_type
+        else {"type": flow_type}
+    )
+
+    if intent.service and flow_type == "create":
+        try:
+            flow["service"] = ServiceSelection.model_validate(
+                {"service": intent.service}
+            ).service.value
+        except ValidationError as exc:
+            return validation_message(exc, intent.service)
+    if intent.appointment_date:
+        flow["date"] = intent.appointment_date
+    if intent.appointment_time:
+        flow["time"] = intent.appointment_time
+    booking_id = _extract_booking_id(user_text)
+    if booking_id:
+        flow["booking_id"] = booking_id
+    if flow_type == "refund" and intent.reported_no_show:
+        flow["reported_no_show"] = True
+
+    state["flow"] = flow
+    return _prepare_flow(state, flow, "")
+
+
+def get_assistant_reply(user_text: str, state: Any, api_key: str | None = None) -> str:
+    if state.get("pending_action"):
+        return _handle_pending_action(user_text, state)
+    if not api_key:
+        return _get_rule_based_assistant_reply(user_text, state)
+    try:
+        flow = state.get("flow") or {}
+        intent = classify_message(api_key, user_text, flow.get("type"))
+    except OpenAIError as exc:
+        return f"تعذر فهم الرسالة عبر OpenAI: {exc} لم يُنفذ أي إجراء."
+    return _handle_model_intent(user_text, state, intent)

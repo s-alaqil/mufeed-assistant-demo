@@ -27,6 +27,9 @@ CONFIRMATION_WORDS = {
     "yes confirm",
     "ok",
     "confirm",
+    "aywa",
+    "aiwa",
+    "na3am",
 }
 
 

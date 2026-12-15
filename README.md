@@ -1,8 +1,9 @@
 # Mufeed — Arabic Dental Clinic Assistant Demo
 
 Mufeed is an Arabic-first interactive demo for a fictional dental clinic.
-It uses simple intent and conversation rules to extract booking details;
-it does not use a language model.
+It can use OpenAI to classify messages in Arabic, English, or Arabizi and
+extract booking details. Policy and complaint replies come from local files,
+and booking changes are handled locally after explicit confirmation.
 Users can create, reschedule, and cancel demo bookings, ask about refund
 eligibility, and read the no-show policy.
 
@@ -18,11 +19,13 @@ Streamlit session. No real appointment or payment is changed.
 - Pydantic validation for extracted services, appointment dates, times,
   and reschedule requests. Changes still require explicit user confirmation.
 - A seeded demo booking (`MF-2048`) for trying existing-booking flows.
-- No AI API integration, real payment processing, or patient data storage.
+- Optional OpenAI integration; without a key, limited local rules are used.
+- No real payment processing or patient data storage.
 
 ## Run locally
 
-Requires Python 3.10 or later. No API key is needed.
+Requires Python 3.10 or later. An OpenAI API key with API billing enabled is
+required for AI understanding. ChatGPT subscriptions do not include API usage.
 
 ```bash
 python -m venv .venv
@@ -30,6 +33,18 @@ source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
+For local use, add the following to `.streamlit/secrets.toml` (which is
+gitignored), or set `OPENAI_API_KEY` as an environment variable:
+
+```toml
+OPENAI_API_KEY = "your-api-key"
+```
+
+Never commit or share the real key. The app uses `gpt-4o-mini`; your OpenAI
+project must have access to that model. When enabled, each message requiring
+classification and the fictional policy are sent to OpenAI. Requests are
+billable; API errors are shown without performing an action.
 
 ## Test
 
@@ -42,9 +57,14 @@ python -m unittest discover -s tests -v
 1. Push this repository to GitHub.
 2. Create an app in Streamlit Community Cloud and select this repository,
    branch `main`, and file `app.py`.
-3. Deploy and share the public Streamlit URL.
+3. In the app settings, add `OPENAI_API_KEY` under **Secrets**, save, then
+   deploy or restart the app.
+4. Share the public Streamlit URL.
 
 Do not enter real patient or other sensitive personal information in this demo.
+Anyone with access to a public demo can generate billable API requests. Monitor
+usage and configure appropriate OpenAI project limits; this demo has no
+per-user authentication or rate limiting.
 
 ## Demo policy
 

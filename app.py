@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import streamlit as st
@@ -258,6 +259,19 @@ def render_message(message: dict[str, Any]) -> None:
 
 def main() -> None:
     init_state()
+    try:
+        api_key = st.secrets.get("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY")
+    except FileNotFoundError:
+        api_key = os.getenv("OPENAI_API_KEY")
+    if not isinstance(api_key, str) or not api_key.strip():
+        api_key = None
+        st.warning("لم يُضف مفتاح OpenAI بعد؛ يعمل المساعد بالقواعد المحلية المحدودة.")
+    else:
+        api_key = api_key.strip()
+    st.caption(
+        "عرض تجريبي: تُرسل الرسائل إلى OpenAI عند تفعيل الربط. "
+        "لا تُدخل معلومات صحية أو شخصية حساسة."
+    )
 
     st.markdown(
         """
@@ -313,7 +327,7 @@ def main() -> None:
             with st.spinner(
                 "مفيد يجهّز الرد…"
             ):
-                reply = get_assistant_reply(prompt, st.session_state)
+                reply = get_assistant_reply(prompt, st.session_state, api_key)
                 st.markdown(reply)
         st.session_state.messages.append({"role": "assistant", "content": reply})
         st.rerun()

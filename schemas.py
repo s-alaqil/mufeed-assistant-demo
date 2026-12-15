@@ -2,9 +2,30 @@ from __future__ import annotations
 
 from datetime import date, time
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+
+class AssistantIntent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    intent: Literal[
+        "create_booking", "reschedule", "cancel", "refund",
+        "policy_query", "complaint", "greeting",
+    ]
+    policy_topic: Literal[
+        "general", "services", "booking", "cancellation", "reschedule",
+        "refund", "no_show", "doctors", "complaints", "unknown",
+    ] | None
+    complaint_type: Literal[
+        "appointment", "waiting_time", "staff", "billing", "service", "other",
+    ] | None
+    reported_no_show: bool
+    service: str | None
+    appointment_date: str | None
+    appointment_time: str | None
+    booking_id: str | None
 
 
 class DentalService(str, Enum):
