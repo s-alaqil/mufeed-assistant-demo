@@ -11,7 +11,11 @@ from pydantic import ValidationError
 from policies import COMPLAINT_RESPONSES_AR, DOCTORS_AR, POLICIES_AR
 from schemas import AssistantIntent
 
-GEMINI_URL = "https://googleapis.com"
+GEMINI_URL = (
+    "https://googleapis.com"
+    "/v1beta/openai/chat/completions"
+)
+
 GEMINI_MODEL = "gemini-2.5-flash"
 REQUEST_TIMEOUT_SECONDS = 15
 
