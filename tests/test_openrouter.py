@@ -13,7 +13,26 @@ from openrouter_client import (
 )
 from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
 from schemas import AssistantIntent
-from gemini_client import GEMINI_MODELS, GeminiError, classify_message as classify_gemini
+from gemini_client import (
+    GEMINI_API_BASE,
+    GEMINI_MODELS,
+    GeminiError,
+    classify_message as classify_gemini,
+)
+
+
+class FakeJsonResponse:
+    def __init__(self, content):
+        self.content = content
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self):
+        return json.dumps(self.content).encode("utf-8")
 
 
 class FakeGeminiResponse:
@@ -209,14 +228,31 @@ class OpenRouterTests(unittest.TestCase):
             "messages": [],
             "flow": {"type": "create"},
         }
+        model_list = {
+            "models": [
+                {
+                    "name": f"models/{GEMINI_MODELS[0]}",
+                    "supportedGenerationMethods": ["generateContent"],
+                }
+            ]
+        }
 
         with patch(
             "gemini_client.urlopen",
-            return_value=FakeGeminiResponse(model_response),
+            side_effect=[
+                FakeJsonResponse(model_list),
+                FakeGeminiResponse(model_response),
+                FakeGeminiResponse(model_response),
+            ],
         ) as mocked_urlopen:
             result = classify_gemini("test-gemini-key", "أريد تنظيف أسنان", state)
+            classify_gemini("test-gemini-key", "أريد تنظيف أسنان", state)
 
-        request = mocked_urlopen.call_args.args[0]
+        discovery_request = mocked_urlopen.call_args_list[0].args[0]
+        request = mocked_urlopen.call_args_list[1].args[0]
+        self.assertEqual(mocked_urlopen.call_count, 3)
+        self.assertEqual(discovery_request.full_url, GEMINI_API_BASE)
+        self.assertEqual(discovery_request.method, "GET")
         self.assertIn(
             f"/{GEMINI_MODELS[0]}:generateContent",
             request.full_url,
@@ -238,14 +274,30 @@ class OpenRouterTests(unittest.TestCase):
             hdrs=None,
             fp=None,
         )
+        model_list = {
+            "models": [
+                {
+                    "name": f"models/{GEMINI_MODELS[0]}",
+                    "supportedGenerationMethods": ["generateContent"],
+                },
+                {
+                    "name": f"models/{GEMINI_MODELS[1]}",
+                    "supportedGenerationMethods": ["generateContent"],
+                },
+            ]
+        }
 
         with patch(
             "gemini_client.urlopen",
-            side_effect=[not_found, FakeGeminiResponse(model_response)],
+            side_effect=[
+                FakeJsonResponse(model_list),
+                not_found,
+                FakeGeminiResponse(model_response),
+            ],
         ) as mocked_urlopen:
             result = classify_gemini("test-gemini-key", "مرحبا", state)
 
-        self.assertEqual(mocked_urlopen.call_count, 2)
+        self.assertEqual(mocked_urlopen.call_count, 3)
         self.assertEqual(result.intent, "general")
 
     def test_failed_model_request_falls_back_to_local_reply_with_error(self):
@@ -266,7 +318,7 @@ class OpenRouterTests(unittest.TestCase):
                 api_key="test-key",
             )
 
-        self.assertIn("تعذر الاتصال بالنموذج المجاني", reply)
+        self.assertIn("تعذر الاتصال بالنموذج", reply)
         self.assertIn("لإكمال الحجز التجريبي", reply)
         self.assertEqual(state["flow"]["type"], "create")
 

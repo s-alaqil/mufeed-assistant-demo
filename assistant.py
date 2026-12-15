@@ -415,7 +415,7 @@ def get_assistant_reply(
     except (OpenRouterError, GeminiError) as exc:
         local_reply = _get_rule_based_assistant_reply(user_text, state)
         return (
-            f"تعذر الاتصال بالنموذج المجاني: {exc}\n\n"
+            f"تعذر الاتصال بالنموذج: {exc}\n\n"
             f"هذا رد محلي محدود: {local_reply}"
         )
     return _handle_model_intent(state, intent)

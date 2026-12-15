@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import date
 from typing import Any
@@ -16,11 +17,85 @@ GEMINI_MODELS = (
     "gemini-2.5-flash-lite",
 )
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-REQUEST_TIMEOUT_SECONDS = 15
+REQUEST_TIMEOUT_SECONDS = 10
+MODEL_DISCOVERY_TIMEOUT_SECONDS = 8
 
 
 class GeminiError(RuntimeError):
     """Raised when Gemini cannot return a valid assistant intent."""
+
+
+def _request_error(exc: HTTPError) -> GeminiError:
+    if exc.code == 429:
+        return GeminiError(
+            "بلغت حصة Gemini المجانية حد الاستخدام المؤقت. تحقق من الحصة أو حاول لاحقًا."
+        )
+    if exc.code in {400, 401, 403}:
+        return GeminiError(
+            "رفض Gemini مفتاح API أو إعداد المشروع. تحقق من GEMINI_API_KEY "
+            "وتفعيل Generative Language API للمفتاح."
+        )
+    if exc.code == 404:
+        return GeminiError(
+            "لم يتمكن Gemini من إيجاد مورد API. تحقق من أن المفتاح من Google AI Studio "
+            "وأن Generative Language API مفعّلة."
+        )
+    return GeminiError(f"رفض Gemini الطلب (HTTP {exc.code}). حاول لاحقًا.")
+
+
+def _list_available_flash_models(api_key: str) -> list[str]:
+    request = Request(
+        GEMINI_API_BASE,
+        headers={"x-goog-api-key": api_key},
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=MODEL_DISCOVERY_TIMEOUT_SECONDS) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        raise _request_error(exc) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise GeminiError(
+            "تعذر التحقق من نماذج Gemini المتاحة. تحقق من الاتصال وحاول مجددًا."
+        ) from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise GeminiError("تعذر قراءة قائمة نماذج Gemini.") from exc
+
+    if not isinstance(data, dict):
+        raise GeminiError("أعاد Gemini قائمة نماذج بصيغة غير متوقعة.")
+    models = data.get("models", [])
+    available = {
+        model["name"].removeprefix("models/")
+        for model in models
+        if isinstance(model, dict)
+        and isinstance(model.get("name"), str)
+        and "flash" in model["name"].lower()
+        and isinstance(model.get("supportedGenerationMethods"), list)
+        and "generateContent" in model["supportedGenerationMethods"]
+    }
+    preferred = [model for model in GEMINI_MODELS if model in available]
+    additional = sorted(available.difference(preferred), reverse=True)
+    if not available:
+        raise GeminiError(
+            "لم يُرجع Gemini أي نموذج Flash يدعم generateContent لهذا المفتاح. "
+            "أنشئي مفتاحًا من Google AI Studio وتحققي من تفعيل Gemini API."
+        )
+    return (preferred + additional)[:2]
+
+
+def _available_flash_models(api_key: str, state: Any) -> list[str]:
+    key_fingerprint = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+    if (
+        state.get("_gemini_models_key") == key_fingerprint
+        and isinstance(state.get("_gemini_models"), list)
+        and state["_gemini_models"]
+    ):
+        return state["_gemini_models"]
+
+    models = _list_available_flash_models(api_key)
+    state["_gemini_models_key"] = key_fingerprint
+    state["_gemini_models"] = models
+    return models
 
 
 def _recent_messages(state: Any, user_text: str) -> list[dict[str, str]]:
@@ -71,8 +146,9 @@ def classify_message(api_key: str, user_text: str, state: Any) -> AssistantInten
         },
     }
 
+    available_models = _available_flash_models(api_key, state)
     last_http_error: HTTPError | None = None
-    for model in GEMINI_MODELS:
+    for model in available_models:
         url = f"{GEMINI_API_BASE}/{model}:generateContent"
         request = Request(
             url,
@@ -91,26 +167,15 @@ def classify_message(api_key: str, user_text: str, state: Any) -> AssistantInten
             last_http_error = exc
             if exc.code == 404:
                 continue
-            if exc.code == 429:
-                raise GeminiError(
-                    "بلغت حصة Gemini المجانية حد الاستخدام المؤقت. حاول لاحقًا."
-                ) from exc
-            if exc.code in {400, 401, 403}:
-                raise GeminiError(
-                    "رفض Gemini مفتاح API أو إعداد المشروع. تحقق من "
-                    "GEMINI_API_KEY وتفعيل Gemini API للمفتاح."
-                ) from exc
-            raise GeminiError(
-                f"رفض Gemini الطلب (HTTP {exc.code}). حاول مرة أخرى لاحقًا."
-            ) from exc
+            raise _request_error(exc) from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise GeminiError(
                 f"تعذر الاتصال بـGemini خلال {REQUEST_TIMEOUT_SECONDS} ثانية."
             ) from exc
     else:
         raise GeminiError(
-            "لا يتوفر حاليًا نموذج Gemini مدعوم بهذا المفتاح "
-            "(خطأ 404). استخدم Gemini 2.5 Flash أو تحقق من تفعيل Gemini API."
+            "النماذج التي أتاحها Gemini لهذا المفتاح أعادت 404. تحققي من تفعيل "
+            "Generative Language API وصلاحية المفتاح في Google AI Studio."
         ) from last_http_error
 
     try:
