@@ -10,6 +10,7 @@ from actions import (
     seed_bookings,
 )
 from assistant import get_assistant_reply
+from policies import NO_SHOW_POLICY, POLICIES_AR
 
 
 class BookingActionTests(unittest.TestCase):
@@ -164,6 +165,12 @@ class BookingActionTests(unittest.TestCase):
         state = {"bookings": self.bookings, "pending_action": None, "flow": None}
         reply = get_assistant_reply("ما سياسة عدم الحضور؟", state)
         self.assertIn("سياسة تجريبية", reply)
+
+    def test_arabic_policy_catalog_covers_demo_topics_and_unknown_answers(self):
+        self.assertEqual(NO_SHOW_POLICY, POLICIES_AR["no_show"])
+        self.assertIn("لا تخمّن", POLICIES_AR["doctors"])
+        self.assertIn("لن أخمن", POLICIES_AR["unknown"])
+        self.assertIn("محاكاة فقط", POLICIES_AR["refund"])
 
 
 if __name__ == "__main__":

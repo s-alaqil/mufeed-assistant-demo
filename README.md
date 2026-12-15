@@ -54,6 +54,9 @@ enter real patient or other sensitive personal information in this demo.
 
 ## Demo policy
 
-The sample refund policy permits a simulated refund only when a paid demo
-booking is cancelled at least 24 hours before its appointment. No-shows are
-not eligible. This is fictional sample logic, not real clinic or legal advice.
+The Arabic demo policy catalog is in `policies.py`. It covers booking,
+cancellation, rescheduling, simulated refunds, no-shows, supported services,
+doctors, complaints, and medical-advice limits. Unknown policy questions must
+not be guessed; the catalog also notes that no official clinic contact details
+are configured. These are fictional sample rules, not real clinic or legal
+advice.
