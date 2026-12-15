@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import streamlit as st
-from streamlit.errors import StreamlitSecretNotFoundError
 
 from actions import seed_bookings
 from assistant import get_assistant_reply
@@ -252,17 +250,6 @@ def init_state() -> None:
         st.session_state.flow = None
 
 
-def get_gemini_api_key() -> str | None:
-    key = os.getenv("GEMINI_API_KEY")
-    if key:
-        return key.strip()
-    try:
-        key = st.secrets.get("GEMINI_API_KEY")
-    except StreamlitSecretNotFoundError:
-        return None
-    return key.strip() if isinstance(key, str) and key.strip() else None
-
-
 def render_message(message: dict[str, Any]) -> None:
     avatar = "🦷" if message["role"] == "assistant" else "🙂"
     with st.chat_message(message["role"], avatar=avatar):
@@ -271,7 +258,6 @@ def render_message(message: dict[str, Any]) -> None:
 
 def main() -> None:
     init_state()
-    gemini_api_key = get_gemini_api_key()
 
     st.markdown(
         """
@@ -291,13 +277,6 @@ def main() -> None:
         """,
         unsafe_allow_html=True,
     )
-
-    if gemini_api_key:
-        st.caption("يعمل المساعد عبر Gemini؛ لا تكتب بيانات شخصية أو طبية.")
-    else:
-        st.info(
-            "لم يتم إعداد مفتاح Gemini؛ يعمل البوت مؤقتًا بالقواعد."
-        )
 
     prompt = None
     _, shortcuts, _ = st.columns([1, 5, 1])
@@ -334,11 +313,7 @@ def main() -> None:
             with st.spinner(
                 "مفيد يجهّز الرد…"
             ):
-                reply = get_assistant_reply(
-                    prompt,
-                    st.session_state,
-                    api_key=gemini_api_key,
-                )
+                reply = get_assistant_reply(prompt, st.session_state)
                 st.markdown(reply)
         st.session_state.messages.append({"role": "assistant", "content": reply})
         st.rerun()

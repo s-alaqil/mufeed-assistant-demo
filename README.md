@@ -1,9 +1,8 @@
 # Mufeed — Arabic Dental Clinic Assistant Demo
 
 Mufeed is an Arabic-first interactive demo for a fictional dental clinic.
-When a Gemini API key is configured, it uses Gemini to understand
-conversational Arabic and extract booking details. Without a key, it falls back
-to simple intent and conversation rules.
+It uses simple intent and conversation rules to extract booking details;
+it does not use a language model.
 Users can create, reschedule, and cancel demo bookings, ask about refund
 eligibility, and read the no-show policy.
 
@@ -16,16 +15,14 @@ Streamlit session. No real appointment or payment is changed.
 - Follow-up questions to collect service, date, time, and booking ID.
 - Explicit confirmation before creating, rescheduling, cancelling, or
   simulating a refund.
-- Pydantic validation for model-extracted services, appointment dates, times,
+- Pydantic validation for extracted services, appointment dates, times,
   and reschedule requests. Changes still require explicit user confirmation.
 - A seeded demo booking (`MF-2048`) for trying existing-booking flows.
-- Gemini is the model provider.
-- No OpenAI integration, real payment processing, or patient data storage.
+- No AI API integration, real payment processing, or patient data storage.
 
 ## Run locally
 
-Requires Python 3.10 or later. Without an API key the rule-based demo still
-works. Gemini model availability and rate limits may change.
+Requires Python 3.10 or later. No API key is needed.
 
 ```bash
 python -m venv .venv
@@ -45,13 +42,9 @@ python -m unittest discover -s tests -v
 1. Push this repository to GitHub.
 2. Create an app in Streamlit Community Cloud and select this repository,
    branch `main`, and file `app.py`.
-3. In Streamlit app settings, add `GEMINI_API_KEY` under **Secrets** to enable
-   Gemini. Do not commit API keys to GitHub.
-4. Deploy and share the public Streamlit URL.
+3. Deploy and share the public Streamlit URL.
 
-The configured model provider receives recent chat messages to produce a
-response. Do not enter real patient or other sensitive personal information
-in this demo.
+Do not enter real patient or other sensitive personal information in this demo.
 
 ## Demo policy
 
