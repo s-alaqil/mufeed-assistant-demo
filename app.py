@@ -41,6 +41,14 @@ st.markdown(
         padding: 1rem 1.1rem;
         box-shadow: 0 5px 18px rgba(20, 70, 75, .035);
     }
+    [data-testid="stMain"] [data-testid="stMarkdownContainer"] {
+        direction: rtl;
+        text-align: right;
+    }
+    [data-testid="stChatMessage"] [data-testid="stMarkdownContainer"] {
+        direction: rtl;
+        text-align: right;
+    }
     [data-testid="stChatInput"] {
         direction: rtl;
     }
@@ -48,6 +56,8 @@ st.markdown(
         text-align: right;
     }
     .hero {
+        direction: rtl;
+        text-align: right;
         padding: 1.5rem 1.7rem;
         border-radius: 24px;
         color: #123b3d;
@@ -55,8 +65,8 @@ st.markdown(
         border: 1px solid #d5ece7;
         margin-bottom: 1rem;
     }
-    .hero h1 { margin: 0 0 .3rem 0; font-size: 2rem; }
-    .hero p { margin: 0; color: #47696a; }
+    .hero h1 { margin: 0 0 .3rem 0; font-size: 2rem; text-align: right; }
+    .hero p { margin: 0; color: #47696a; text-align: right; }
     .demo-badge {
         display: inline-block;
         margin-top: .8rem;
