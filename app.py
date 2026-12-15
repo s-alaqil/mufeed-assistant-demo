@@ -320,3 +320,32 @@ def main() -> None:
                 label,
                 use_container_width=True,
             ):
+                prompt = action_prompt
+
+    st.markdown("---")
+    for message in st.session_state.messages:
+        render_message(message)
+
+    typed_prompt = st.chat_input("اكتب رسالتك هنا…")
+    prompt = typed_prompt or prompt
+
+    if prompt:
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        render_message(st.session_state.messages[-1])
+
+        with st.chat_message("assistant", avatar="🦷"):
+            with st.spinner(
+                "مفيد يتواصل مع النموذج (مهلة 15 ثانية، ثم يحاول الرد محليًا)…"
+            ):
+                reply = get_assistant_reply(
+                    prompt,
+                    st.session_state,
+                    api_key=api_key,
+                )
+                st.markdown(reply)
+        st.session_state.messages.append({"role": "assistant", "content": reply})
+        st.rerun()
+
+
+if __name__ == "__main__":
+    main()
