@@ -61,16 +61,6 @@ st.markdown(
     }
     .hero h1 { margin: 0 0 .3rem 0; font-size: 2rem; text-align: right; }
     .hero p { margin: 0; color: #47696a; text-align: right; }
-    .demo-badge {
-        display: inline-block;
-        margin-top: .8rem;
-        padding: .25rem .7rem;
-        border-radius: 999px;
-        color: #11665e;
-        background: #c8eee5;
-        font-size: .82rem;
-        font-weight: 600;
-    }
     .stButton > button {
         border-radius: 14px;
         border: 1px solid #d5e8e5;
@@ -128,8 +118,6 @@ def main() -> None:
         """
         <div class="hero">
           <h1>مفيد، معك خطوة بخطوة 🦷</h1>
-          <p>اسأل عن موعدك أو ابدأ حجزًا جديدًا برسالة بسيطة.</p>
-          <span class="demo-badge">محاكاة تعليمية مجانية — الحجوزات والمدفوعات غير حقيقية</span>
         </div>
         """,
         unsafe_allow_html=True,
