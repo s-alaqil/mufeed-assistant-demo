@@ -19,7 +19,7 @@ GEMINI_URL = (
 
 
 GEMINI_MODEL = "gemini-2.5-flash"
-REQUEST_TIMEOUT_SECONDS = 15
+REQUEST_TIMEOUT_SECONDS = 30
 
 
 class OpenRouterError(RuntimeError):
