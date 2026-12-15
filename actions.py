@@ -11,11 +11,16 @@ SERVICES = {"فحص أسنان", "تنظيف أسنان", "استشارة"}
 CONFIRMATION_WORDS = {
     "نعم",
     "نعم أؤكد",
+    "نعم اؤكد",
     "أؤكد",
+    "اؤكد",
     "موافق",
     "موافقة",
+    "تمام",
+    "نعم تمام",
     "yes",
     "yes confirm",
+    "ok",
     "confirm",
 }
 
@@ -186,7 +191,10 @@ def confirm_pending_action(
     if not isinstance(confirmed, bool):
         raise ValueError("قيمة التأكيد غير صحيحة.")
 
-    normalized_reply = latest_user_message.strip().lower().rstrip("؟?!.,، ")
+    normalized_reply = latest_user_message.strip().lower()
+    for punctuation in "؟?!.,،":
+        normalized_reply = normalized_reply.replace(punctuation, " ")
+    normalized_reply = " ".join(normalized_reply.split())
     if not confirmed:
         return {
             "ok": True,
@@ -196,8 +204,22 @@ def confirm_pending_action(
     if normalized_reply not in CONFIRMATION_WORDS:
         raise ValueError("لا أنفذ التغيير إلا بعد رد تأكيد واضح مثل «نعم» أو «أؤكد».")
 
-    booking = _find_booking(bookings, pending_action.get("booking_id"))
     action_type = pending_action.get("type")
+    if action_type == "create":
+        result = create_booking(
+            bookings,
+            pending_action.get("new_date"),
+            pending_action.get("new_time"),
+            pending_action.get("service"),
+        )
+        return {
+            "ok": True,
+            "clear_pending": True,
+            "message": result["message"],
+            "booking": result["booking"],
+        }
+
+    booking = _find_booking(bookings, pending_action.get("booking_id"))
     if action_type == "cancel":
         if booking["status"] != "confirmed":
             raise ValueError("لم يعد هذا الحجز مؤكدًا.")
@@ -233,52 +255,3 @@ def confirm_pending_action(
 
 def get_no_show_policy() -> dict[str, Any]:
     return {"ok": True, "policy": NO_SHOW_POLICY}
-
-
-def execute_tool(
-    name: str,
-    arguments: dict[str, Any],
-    state: Any,
-    latest_user_message: str,
-) -> dict[str, Any]:
-    bookings = state["bookings"]
-    try:
-        if name == "create_booking":
-            return create_booking(
-                bookings,
-                arguments.get("appointment_date"),
-                arguments.get("appointment_time"),
-                arguments.get("service"),
-            )
-        if name == "prepare_reschedule":
-            result = prepare_reschedule(
-                bookings,
-                arguments.get("booking_id"),
-                arguments.get("new_date"),
-                arguments.get("new_time"),
-            )
-            state["pending_action"] = result.pop("pending_action")
-            return result
-        if name == "prepare_cancellation":
-            result = prepare_cancellation(bookings, arguments.get("booking_id"))
-            state["pending_action"] = result.pop("pending_action")
-            return result
-        if name == "prepare_refund":
-            result = prepare_refund(bookings, arguments.get("booking_id"))
-            state["pending_action"] = result.pop("pending_action")
-            return result
-        if name == "confirm_pending_action":
-            result = confirm_pending_action(
-                bookings,
-                state.get("pending_action"),
-                arguments.get("confirmed"),
-                latest_user_message,
-            )
-            if result.pop("clear_pending", False):
-                state["pending_action"] = None
-            return result
-        if name == "get_no_show_policy":
-            return get_no_show_policy()
-        return {"ok": False, "error": "الأداة المطلوبة غير متاحة."}
-    except ValueError as exc:
-        return {"ok": False, "error": str(exc)}

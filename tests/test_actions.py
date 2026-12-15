@@ -1,6 +1,5 @@
 import unittest
 from datetime import date, timedelta
-from types import SimpleNamespace
 
 from actions import (
     confirm_pending_action,
@@ -11,50 +10,6 @@ from actions import (
     seed_bookings,
 )
 from assistant import get_assistant_reply
-
-
-class FakeAssistantMessage:
-    def __init__(self, content=None, tool_call=None):
-        self.content = content
-        self.tool_calls = [tool_call] if tool_call else None
-        self._tool_call = tool_call
-
-    def model_dump(self, exclude_none=True):
-        if self._tool_call:
-            return {
-                "role": "assistant",
-                "tool_calls": [
-                    {
-                        "id": self._tool_call.id,
-                        "type": "function",
-                        "function": {
-                            "name": self._tool_call.function.name,
-                            "arguments": self._tool_call.function.arguments,
-                        },
-                    }
-                ],
-            }
-        return {"role": "assistant", "content": self.content}
-
-
-class FakeClient:
-    def __init__(self, messages):
-        self.messages = iter(messages)
-        self.chat = SimpleNamespace(
-            completions=SimpleNamespace(create=self.create_completion)
-        )
-
-    def create_completion(self, **kwargs):
-        return SimpleNamespace(
-            choices=[SimpleNamespace(message=next(self.messages))]
-        )
-
-
-def tool_call(name, arguments, call_id):
-    return SimpleNamespace(
-        id=call_id,
-        function=SimpleNamespace(name=name, arguments=arguments),
-    )
 
 
 class BookingActionTests(unittest.TestCase):
@@ -132,57 +87,45 @@ class BookingActionTests(unittest.TestCase):
         self.assertEqual(result["booking"]["refund_status"], "simulated_refunded")
         self.assertIn("لم تتم أي حركة مالية حقيقية", result["message"])
 
-    def test_assistant_cancellation_flow_waits_for_confirmation(self):
+    def test_rule_based_assistant_cancellation_waits_for_confirmation(self):
         state = {"bookings": self.bookings, "pending_action": None}
-        first_client = FakeClient(
-            [
-                FakeAssistantMessage(
-                    tool_call=tool_call(
-                        "prepare_cancellation",
-                        '{"booking_id":"MF-2048"}',
-                        "call-1",
-                    )
-                ),
-                FakeAssistantMessage(content="هل تؤكد إلغاء الحجز MF-2048؟"),
-            ]
-        )
         first_reply = get_assistant_reply(
-            first_client,
-            "test-model",
-            [{"role": "user", "content": "أريد إلغاء الحجز MF-2048"}],
-            state,
             "أريد إلغاء الحجز MF-2048",
+            state,
         )
         self.assertIn("تؤكد", first_reply)
         self.assertEqual(self.bookings["MF-2048"]["status"], "confirmed")
         self.assertEqual(state["pending_action"]["type"], "cancel")
 
-        second_client = FakeClient(
-            [
-                FakeAssistantMessage(
-                    tool_call=tool_call(
-                        "confirm_pending_action",
-                        '{"confirmed":true}',
-                        "call-2",
-                    )
-                ),
-                FakeAssistantMessage(content="تم تسجيل إلغاء تجريبي للحجز."),
-            ]
-        )
         second_reply = get_assistant_reply(
-            second_client,
-            "test-model",
-            [
-                {"role": "user", "content": "أريد إلغاء الحجز MF-2048"},
-                {"role": "assistant", "content": first_reply},
-                {"role": "user", "content": "نعم"},
-            ],
-            state,
             "نعم",
+            state,
         )
         self.assertIn("إلغاء", second_reply)
         self.assertEqual(self.bookings["MF-2048"]["status"], "cancelled")
         self.assertIsNone(state["pending_action"])
+
+    def test_rule_based_assistant_collects_and_confirms_new_booking(self):
+        state = {"bookings": self.bookings, "pending_action": None, "flow": None}
+        first_reply = get_assistant_reply("أريد حجز موعد", state)
+        self.assertIn("الخدمة", first_reply)
+
+        second_reply = get_assistant_reply("تنظيف الأسنان", state)
+        self.assertIn("التاريخ", second_reply)
+
+        third_reply = get_assistant_reply("غدًا الساعة 10:30", state)
+        self.assertIn("هل تؤكد", third_reply)
+        self.assertEqual(state["pending_action"]["type"], "create")
+        self.assertEqual(len(self.bookings), 1)
+
+        final_reply = get_assistant_reply("نعم", state)
+        self.assertIn("تم إنشاء حجز تجريبي", final_reply)
+        self.assertEqual(len(self.bookings), 2)
+
+    def test_rule_based_assistant_answers_no_show_policy(self):
+        state = {"bookings": self.bookings, "pending_action": None, "flow": None}
+        reply = get_assistant_reply("ما سياسة عدم الحضور؟", state)
+        self.assertIn("سياسة تجريبية", reply)
 
 
 if __name__ == "__main__":

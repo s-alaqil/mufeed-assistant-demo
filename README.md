@@ -1,44 +1,34 @@
 # Mufeed — Arabic Dental Clinic Assistant Demo
 
-Mufeed is an Arabic-first chat assistant for a fictional dental clinic. It can
-create appointments and help users reschedule, cancel, or request a simulated
-refund. Booking records and policies are fictional and exist only in the
-current Streamlit session. No real appointment or payment is changed.
+Mufeed is a free, Arabic-first interactive demo for a fictional dental clinic.
+It uses simple intent and conversation rules rather than a paid language model
+or API. Users can create, reschedule, and cancel demo bookings, ask about
+refund eligibility, and read the no-show policy.
+
+All booking records and policies are fictional and live only in the current
+Streamlit session. No real appointment or payment is changed.
 
 ## Features
 
 - Right-to-left Arabic chat UI with quick action buttons.
-- OpenAI-powered conversational responses and tool calls.
-- Session-only demo bookings, including a seeded appointment for trying the
-  reschedule and cancellation flows.
-- Explicit confirmation before rescheduling, cancelling, or simulating a
-  refund.
-- Optional Qwen tokenizer count, adapted from the Colab notebook. It is an
-  estimate and does not represent the exact token usage billed by OpenAI.
-- No real payment processing, clinic integration, or patient data storage.
+- Follow-up questions to collect service, date, time, and booking ID.
+- Explicit confirmation before creating, rescheduling, cancelling, or
+  simulating a refund.
+- A seeded demo booking (`MF-2048`) for trying existing-booking flows.
+- Optional Qwen tokenizer count adapted from the Colab notebook. It is an
+  estimate, not the token count of a chat model.
+- No OpenAI key, paid API, real payment processing, or patient data storage.
 
 ## Run locally
 
-Requires Python 3.10 or later and an OpenAI API key.
+Requires Python 3.10 or later. No API key or billing account is needed.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-export OPENAI_API_KEY="your-key"
 streamlit run app.py
 ```
-
-On Windows PowerShell, set the key for the current terminal with:
-
-```powershell
-$env:OPENAI_API_KEY="your-key"
-streamlit run app.py
-```
-
-Never commit an API key. For Streamlit Community Cloud, add
-`OPENAI_API_KEY` under **App settings → Secrets**. Optionally set
-`OPENAI_MODEL` (defaults to `gpt-4o-mini`).
 
 ## Test
 
@@ -51,8 +41,8 @@ python -m unittest discover -s tests -v
 1. Push this repository to GitHub.
 2. Create an app in Streamlit Community Cloud and select this repository,
    branch `main`, and file `app.py`.
-3. Add `OPENAI_API_KEY` in the app's Secrets settings and deploy.
-4. Share the public Streamlit URL. Do not put the key in the repository.
+3. Deploy. No API key or Secrets configuration is required.
+4. Share the public Streamlit URL.
 
 ## Demo policy
 

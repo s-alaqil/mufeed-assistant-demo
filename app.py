@@ -1,22 +1,11 @@
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import streamlit as st
-from openai import (
-    APIConnectionError,
-    AuthenticationError,
-    NotFoundError,
-    OpenAI,
-    OpenAIError,
-    RateLimitError,
-)
 
 from actions import seed_bookings
 from assistant import get_assistant_reply
-
-MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
 st.set_page_config(
     page_title="مفيد | مساعد العيادة",
@@ -102,14 +91,6 @@ st.markdown(
 )
 
 
-def get_api_key() -> str | None:
-    try:
-        secret = st.secrets.get("OPENAI_API_KEY")
-    except FileNotFoundError:
-        secret = None
-    return secret or os.getenv("OPENAI_API_KEY")
-
-
 def init_state() -> None:
     if "messages" not in st.session_state:
         st.session_state.messages = [
@@ -126,6 +107,8 @@ def init_state() -> None:
         st.session_state.bookings = seed_bookings()
     if "pending_action" not in st.session_state:
         st.session_state.pending_action = None
+    if "flow" not in st.session_state:
+        st.session_state.flow = None
     if "token_count" not in st.session_state:
         st.session_state.token_count = None
     if "token_text_counted" not in st.session_state:
@@ -169,7 +152,7 @@ def render_token_estimator() -> None:
 def render_sidebar() -> None:
     with st.sidebar:
         st.markdown("## 🦷 مفيد")
-        st.caption("مساعد عيادة الأسنان الافتراضية")
+        st.caption("مساعد تجريبي مجاني — لا يحتاج API")
         st.markdown("---")
         st.markdown("### جرّب حجزًا جاهزًا")
         demo_booking = next(iter(st.session_state.bookings.values()), None)
@@ -199,6 +182,7 @@ def render_sidebar() -> None:
                 }
             ]
             st.session_state.pending_action = None
+            st.session_state.flow = None
             st.rerun()
 
 
@@ -217,7 +201,7 @@ def main() -> None:
         <div class="hero">
           <h1>مفيد، معك خطوة بخطوة 🦷</h1>
           <p>اسأل عن موعدك أو ابدأ حجزًا جديدًا برسالة بسيطة.</p>
-          <span class="demo-badge">نسخة تجريبية — لا توجد حجوزات أو مدفوعات حقيقية</span>
+          <span class="demo-badge">محاكاة تعليمية مجانية — الحجوزات والمدفوعات غير حقيقية</span>
         </div>
         """,
         unsafe_allow_html=True,
@@ -237,7 +221,6 @@ def main() -> None:
         if column.button(
             label,
             use_container_width=True,
-            disabled=not bool(get_api_key()),
         ):
             prompt = action_prompt
 
@@ -246,17 +229,7 @@ def main() -> None:
     for message in st.session_state.messages:
         render_message(message)
 
-    api_key = get_api_key()
-    if not api_key:
-        st.warning(
-            "لتمكين الردود الذكية، أضف OPENAI_API_KEY إلى Streamlit Secrets "
-            "أو متغيرات البيئة. لا تضع المفتاح في GitHub ولا ترسله في المحادثة."
-        )
-
-    typed_prompt = st.chat_input(
-        "اكتب رسالتك هنا…",
-        disabled=not bool(api_key),
-    )
+    typed_prompt = st.chat_input("اكتب رسالتك هنا…")
     prompt = typed_prompt or prompt
 
     if prompt:
@@ -265,46 +238,7 @@ def main() -> None:
 
         with st.chat_message("assistant", avatar="🦷"):
             with st.spinner("مفيد يجهّز الرد…"):
-                try:
-                    client = OpenAI(api_key=api_key)
-                    reply = get_assistant_reply(
-                        client,
-                        MODEL,
-                        st.session_state.messages,
-                        st.session_state,
-                        prompt,
-                    )
-                except AuthenticationError:
-                    st.error(
-                        "مفتاح OpenAI API غير صالح أو ملغى. راجع قيمة "
-                        "OPENAI_API_KEY في Secrets الخاصة بهذا التطبيق."
-                    )
-                    return
-                except RateLimitError:
-                    st.error(
-                        "لا توجد حصة API متاحة أو وصلت إلى حد الاستخدام. "
-                        "تحقق من الفوترة والحدود في منصة OpenAI."
-                    )
-                    return
-                except NotFoundError:
-                    st.error(
-                        f"النموذج «{MODEL}» غير متاح لحسابك. تحقق من "
-                        "OPENAI_MODEL أو صلاحية النموذج."
-                    )
-                    return
-                except APIConnectionError:
-                    st.error(
-                        "تعذر الاتصال بخدمة OpenAI. تحقق من اتصال التطبيق "
-                        "وحاول مجددًا."
-                    )
-                    return
-                except OpenAIError as exc:
-                    st.error(
-                        "رفضت خدمة OpenAI الطلب "
-                        f"({type(exc).__name__}, HTTP {exc.status_code or 'غير محدد'}). "
-                        "راجع سجل التطبيق في Streamlit لمزيد من التفاصيل."
-                    )
-                    return
+                reply = get_assistant_reply(prompt, st.session_state)
                 st.markdown(reply)
         st.session_state.messages.append({"role": "assistant", "content": reply})
         st.rerun()
