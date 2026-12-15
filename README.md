@@ -1,9 +1,10 @@
 # Mufeed — Arabic Dental Clinic Assistant Demo
 
 Mufeed is an Arabic-first interactive demo for a fictional dental clinic.
-When an OpenRouter API key is configured, it uses OpenRouter's free-model
-router to understand conversational Arabic and extract booking details.
-Without a key, it falls back to simple intent and conversation rules.
+When a Gemini API key is configured, it uses Gemini to understand
+conversational Arabic and extract booking details. OpenRouter remains as an
+optional fallback provider. Without a provider key, it falls back to simple
+intent and conversation rules.
 Users can create, reschedule, and cancel demo bookings, ask about refund
 eligibility, and read the no-show policy.
 
@@ -19,7 +20,7 @@ Streamlit session. No real appointment or payment is changed.
 - Pydantic validation for model-extracted services, appointment dates, times,
   and reschedule requests. Changes still require explicit user confirmation.
 - A seeded demo booking (`MF-2048`) for trying existing-booking flows.
-- The app selects OpenRouter's free-model router and never requests a paid model.
+- Gemini is the primary model provider; OpenRouter's free-model router is optional.
 - No OpenAI integration, real payment processing, or patient data storage.
 
 ## Run locally
@@ -45,12 +46,14 @@ python -m unittest discover -s tests -v
 1. Push this repository to GitHub.
 2. Create an app in Streamlit Community Cloud and select this repository,
    branch `main`, and file `app.py`.
-3. In Streamlit app settings, add `OPENROUTER_API_KEY` under **Secrets** to
-   enable model responses. Do not commit the key to GitHub.
+3. In Streamlit app settings, add `GEMINI_API_KEY` under **Secrets** to enable
+   Gemini, or add `OPENROUTER_API_KEY` for the optional OpenRouter fallback.
+   Do not commit API keys to GitHub.
 4. Deploy and share the public Streamlit URL.
 
-OpenRouter receives the recent chat messages to produce a response. Do not
-enter real patient or other sensitive personal information in this demo.
+The configured model provider receives recent chat messages to produce a
+response. Do not enter real patient or other sensitive personal information
+in this demo.
 
 ## Demo policy
 

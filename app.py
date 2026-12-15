@@ -263,6 +263,17 @@ def get_gemini_api_key() -> str | None:
     return key.strip() if isinstance(key, str) and key.strip() else None
 
 
+def get_openrouter_api_key() -> str | None:
+    key = os.getenv("OPENROUTER_API_KEY")
+    if key:
+        return key.strip()
+    try:
+        key = st.secrets.get("OPENROUTER_API_KEY")
+    except StreamlitSecretNotFoundError:
+        return None
+    return key.strip() if isinstance(key, str) and key.strip() else None
+
+
 def render_message(message: dict[str, Any]) -> None:
     avatar = "🦷" if message["role"] == "assistant" else "🙂"
     with st.chat_message(message["role"], avatar=avatar):
@@ -271,7 +282,10 @@ def render_message(message: dict[str, Any]) -> None:
 
 def main() -> None:
     init_state()
-    api_key = get_gemini_api_key()
+    gemini_api_key = get_gemini_api_key()
+    openrouter_api_key = get_openrouter_api_key()
+    api_key = gemini_api_key or openrouter_api_key
+    model_name = "Gemini" if gemini_api_key else "OpenRouter"
 
     st.markdown(
         """
@@ -292,14 +306,15 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    if api_key:
+    if gemini_api_key:
+        st.caption("يعمل المساعد عبر Gemini؛ لا تكتب بيانات شخصية أو طبية.")
+    elif openrouter_api_key:
         st.caption(
-            "يعمل المساعد عبر نموذج Google Gemini؛ لا تكتب بيانات شخصية أو طبية."
+            "يعمل المساعد عبر نموذج مجاني من OpenRouter؛ لا تكتب بيانات شخصية أو طبية."
         )
     else:
         st.info(
-            "لم يتم إعداد مفتاح Gemini بعد؛ يعمل البوت مؤقتًا بالقواعد. "
-            "أضف GEMINI_API_KEY في إعدادات Secrets لتفعيل النموذج."
+            "لم يتم إعداد مفتاح Gemini أو OpenRouter؛ يعمل البوت مؤقتًا بالقواعد."
         )
 
     prompt = None
@@ -335,12 +350,13 @@ def main() -> None:
 
         with st.chat_message("assistant", avatar="🦷"):
             with st.spinner(
-                "مفيد يتواصل مع النموذج (مهلة 15 ثانية، ثم يحاول الرد محليًا)…"
+                f"مفيد يتواصل مع {model_name} (مهلة محدودة، ثم يحاول الرد محليًا)…"
             ):
                 reply = get_assistant_reply(
                     prompt,
                     st.session_state,
                     api_key=api_key,
+                    provider="gemini" if gemini_api_key else "openrouter",
                 )
                 st.markdown(reply)
         st.session_state.messages.append({"role": "assistant", "content": reply})

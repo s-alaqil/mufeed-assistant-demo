@@ -11,14 +11,9 @@ from pydantic import ValidationError
 from policies import COMPLAINT_RESPONSES_AR, DOCTORS_AR, POLICIES_AR
 from schemas import AssistantIntent
 
-GEMINI_URL = "".join([
-    "https://",
-    "generativelanguage.googleapis",
-    ".com/v1beta/openai/",
-    "chat/completions",
-])
-GEMINI_MODEL = "gemini-2.5-flash"
-REQUEST_TIMEOUT_SECONDS = 30
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+FREE_MODEL = "openrouter/free"
+REQUEST_TIMEOUT_SECONDS = 15
 
 
 class OpenRouterError(RuntimeError):
@@ -68,21 +63,22 @@ def classify_message(api_key: str, user_text: str, state: Any) -> AssistantInten
         "للاستفسارات العامة فقط؛ لا تقدم تشخيصًا طبيًا ولا تطلب بيانات مريض."
     )
     payload = {
-        "model": GEMINI_MODEL,
+        "model": FREE_MODEL,
         "messages": [
             {"role": "system", "content": system_prompt},
             *_recent_messages(state, user_text),
         ],
         "response_format": {"type": "json_object"},
         "temperature": 0.1,
-        "max_tokens": 800,
+        "max_tokens": 500,
     }
     request = Request(
-        GEMINI_URL,
+        OPENROUTER_URL,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "X-Title": "Mufeed Dental Assistant Demo",
         },
         method="POST",
     )
@@ -97,14 +93,14 @@ def classify_message(api_key: str, user_text: str, state: Any) -> AssistantInten
             ) from exc
         if exc.code in {400, 401, 403}:
             raise OpenRouterError(
-                "رفض Gemini مفتاح API. تحقق من صحة المفتاح في Secrets."
+                "رفض OpenRouter مفتاح API. تحقق من صحة OPENROUTER_API_KEY."
             ) from exc
         raise OpenRouterError(
-            f"رفض Gemini الطلب (HTTP {exc.code}). حاول مرة أخرى لاحقًا."
+            f"رفض OpenRouter الطلب (HTTP {exc.code}). حاول مرة أخرى لاحقًا."
         ) from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise OpenRouterError(
-            f"تعذر الاتصال بـ Gemini خلال {REQUEST_TIMEOUT_SECONDS} ثانية."
+            f"تعذر الاتصال بـOpenRouter خلال {REQUEST_TIMEOUT_SECONDS} ثانية."
         ) from exc
 
     try:

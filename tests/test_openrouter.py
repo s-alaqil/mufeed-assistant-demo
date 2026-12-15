@@ -13,6 +13,33 @@ from openrouter_client import (
 )
 from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
 from schemas import AssistantIntent
+from gemini_client import GEMINI_MODELS, GeminiError, classify_message as classify_gemini
+
+
+class FakeGeminiResponse:
+    def __init__(self, content):
+        self.content = content
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self):
+        return json.dumps(
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"text": json.dumps(self.content, ensure_ascii=False)}
+                            ]
+                        }
+                    }
+                ]
+            }
+        ).encode("utf-8")
 
 
 class FakeResponse:
@@ -169,6 +196,57 @@ class OpenRouterTests(unittest.TestCase):
         with patch("openrouter_client.urlopen", side_effect=rate_limit):
             with self.assertRaisesRegex(OpenRouterError, "بلغ حد الاستخدام"):
                 classify_message("test-key", "مرحبا", state)
+
+    def test_gemini_uses_supported_model_and_parses_intent(self):
+        model_response = {
+            "intent": "create_booking",
+            "service": "تنظيف أسنان",
+            "appointment_date": (date.today() + timedelta(days=1)).isoformat(),
+            "appointment_time": "10:30",
+            "reply": "",
+        }
+        state = {
+            "messages": [],
+            "flow": {"type": "create"},
+        }
+
+        with patch(
+            "gemini_client.urlopen",
+            return_value=FakeGeminiResponse(model_response),
+        ) as mocked_urlopen:
+            result = classify_gemini("test-gemini-key", "أريد تنظيف أسنان", state)
+
+        request = mocked_urlopen.call_args.args[0]
+        self.assertIn(
+            f"/{GEMINI_MODELS[0]}:generateContent",
+            request.full_url,
+        )
+        self.assertEqual(request.get_header("X-goog-api-key"), "test-gemini-key")
+        self.assertEqual(result.intent, "create_booking")
+        self.assertEqual(result.service, "تنظيف أسنان")
+
+    def test_gemini_404_falls_back_to_next_supported_model(self):
+        model_response = {
+            "intent": "general",
+            "reply": "أهلاً بك",
+        }
+        state = {"messages": [], "flow": None}
+        not_found = HTTPError(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            404,
+            "Not Found",
+            hdrs=None,
+            fp=None,
+        )
+
+        with patch(
+            "gemini_client.urlopen",
+            side_effect=[not_found, FakeGeminiResponse(model_response)],
+        ) as mocked_urlopen:
+            result = classify_gemini("test-gemini-key", "مرحبا", state)
+
+        self.assertEqual(mocked_urlopen.call_count, 2)
+        self.assertEqual(result.intent, "general")
 
     def test_failed_model_request_falls_back_to_local_reply_with_error(self):
         state = {
