@@ -67,6 +67,36 @@ class AssistantOpenAITests(unittest.TestCase):
         self.state = {"bookings": seed_bookings(), "pending_action": None, "flow": None}
 
     @patch("assistant.classify_message")
+    def test_doctor_first_booking_proceeds_step_by_step(self, classify):
+        appointment_date = (date.today() + timedelta(days=2)).isoformat()
+        reply = get_assistant_reply("أريد تحديد الطبيب", self.state, "test-key")
+        self.assertIn("د. لينا", reply)
+        self.assertNotIn("لينا الافتراضية", reply)
+        self.assertIn("اختر الخدمة", get_assistant_reply("د. لينا", self.state, "test-key"))
+        reply = get_assistant_reply("فحص أسنان", self.state, "test-key")
+        self.assertIn("تاريخ ووقت الموعد", reply)
+        self.assertIsNone(self.state["pending_action"])
+        reply = get_assistant_reply(f"{appointment_date} 10:30", self.state, "test-key")
+        self.assertIn("د. لينا", reply)
+        self.assertIn("هل تؤكد", reply)
+        self.assertEqual(len(self.state["bookings"]), 1)
+        get_assistant_reply("نعم", self.state, "test-key")
+        saved = [b for b in self.state["bookings"].values() if b["booking_id"] != "MF-2048"]
+        self.assertEqual(saved[0]["doctor"], "د. لينا")
+        classify.assert_not_called()
+
+    def test_pending_booking_with_old_doctor_name_remains_confirmable(self):
+        self.state["pending_action"] = {
+            "type": "create", "service": "فحص أسنان",
+            "new_date": (date.today() + timedelta(days=1)).isoformat(),
+            "new_time": "10:30", "doctor": "د. لينا الافتراضية",
+        }
+        reply = get_assistant_reply("نعم", self.state)
+        self.assertIn("د. لينا", reply)
+        saved = [b for b in self.state["bookings"].values() if b["booking_id"] != "MF-2048"]
+        self.assertEqual(saved[0]["doctor"], "د. لينا")
+
+    @patch("assistant.classify_message")
     def test_booking_flow_requires_explicit_confirmation(self, classify):
         appointment_date = (date.today() + timedelta(days=2)).isoformat()
         classify.return_value = intent(
@@ -173,7 +203,7 @@ class AssistantOpenAITests(unittest.TestCase):
     def test_selected_doctor_is_confirmed_and_saved(self, classify):
         appointment_date = (date.today() + timedelta(days=2)).isoformat()
         classify.return_value = intent(
-            intent="create_booking", service="فحص أسنان", doctor="د. لينا الافتراضية",
+            intent="create_booking", service="فحص أسنان", doctor="د. لينا",
             appointment_date=appointment_date, appointment_time="10:30",
         )
         reply = get_assistant_reply(
@@ -185,7 +215,7 @@ class AssistantOpenAITests(unittest.TestCase):
         confirmation = get_assistant_reply("نعم", self.state, "test-key")
         self.assertIn("لينا", confirmation)
         bookings = [b for b in self.state["bookings"].values() if b["booking_id"] != "MF-2048"]
-        self.assertEqual(bookings[0]["doctor"], "د. لينا الافتراضية")
+        self.assertEqual(bookings[0]["doctor"], "د. لينا")
 
     @patch("assistant.classify_message")
     def test_change_doctor_at_confirmation_and_reject_unknown(self, classify):
@@ -206,7 +236,7 @@ class AssistantOpenAITests(unittest.TestCase):
         self.assertEqual(len(self.state["bookings"]), 1)
         get_assistant_reply("نعم", self.state, "test-key")
         saved = [b for b in self.state["bookings"].values() if b["booking_id"] != "MF-2048"]
-        self.assertEqual(saved[0]["doctor"], "د. سامر الافتراضي")
+        self.assertEqual(saved[0]["doctor"], "د. سامر")
 
     @patch("assistant.classify_message")
     def test_doctor_is_optional_even_after_selection_prompt(self, classify):

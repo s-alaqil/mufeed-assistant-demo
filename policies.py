@@ -5,9 +5,9 @@ responses are sample rules, not official clinic policies.
 """
 
 DOCTORS_AR = (
-    {"name": "د. لينا الافتراضية", "specialty": "طب أسنان عام", "aliases": ("لينا", "lina", "leena")},
-    {"name": "د. سامر الافتراضي", "specialty": "تقويم الأسنان", "aliases": ("سامر", "samer", "samir")},
-    {"name": "د. نور الافتراضية", "specialty": "طب أسنان الأطفال", "aliases": ("نور", "noor", "nour")},
+    {"name": "د. لينا", "specialty": "طب أسنان عام", "aliases": ("لينا", "lina", "leena")},
+    {"name": "د. سامر", "specialty": "تقويم الأسنان", "aliases": ("سامر", "samer", "samir")},
+    {"name": "د. نور", "specialty": "طب أسنان الأطفال", "aliases": ("نور", "noor", "nour")},
 )
 
 COMPLAINT_RESPONSES_AR = {

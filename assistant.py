@@ -102,7 +102,7 @@ def _no_doctor_preference(text: str) -> bool:
 def _doctor_options() -> str:
     doctors = "، ".join(f"{doctor['name']} ({doctor['specialty']})" for doctor in DOCTORS_AR)
     return (
-        f"اختيار الطبيب اختياري. الأطباء الافتراضيون: {doctors}. "
+        f"اختيار الطبيب اختياري. الأطباء: {doctors}. "
         "اكتب اسم الطبيب أو «بدون تفضيل». لا نتحقق من توفر المواعيد الفعلية."
     )
 
@@ -194,6 +194,7 @@ def _extract_time(text: str) -> str | None:
 
 def _format_booking(booking: dict[str, Any]) -> str:
     doctor = booking.get("doctor") or "دون تحديد طبيب"
+    doctor = _extract_doctor(doctor) or doctor
     return (
         f"\n\n**رقم الحجز:** `{booking['booking_id']}`"
         f"\n\n**الخدمة:** {booking['service']}"
@@ -257,6 +258,10 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
             missing.append("الوقت بصيغة 24 ساعة، مثل 10:30")
         if missing:
             state["flow"] = flow
+            if flow.get("doctor_first"):
+                if not flow["service"]:
+                    return "اختر الخدمة: فحص أسنان، تنظيف أسنان، أو استشارة."
+                return "اختر تاريخ ووقت الموعد، أو اكتب التاريخ بصيغة YYYY-MM-DD والوقت مثل 10:30."
             return "لإكمال الحجز الافتراضي، أحتاج " + "، و".join(missing) + "."
         try:
             request = AppointmentRequest.model_validate(
@@ -285,6 +290,7 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
             "new_date": request.appointment_date.isoformat(),
             "new_time": request.appointment_time.strftime("%H:%M"),
             "doctor": request.doctor,
+            "doctor_first": bool(flow.get("doctor_first")),
         }
         state["flow"] = None
         doctor_text = f"مع **{request.doctor}**" if request.doctor else "دون تحديد طبيب"
@@ -384,6 +390,7 @@ def _handle_pending_action(user_text: str, state: Any) -> str:
             "date": pending["new_date"],
             "time": pending["new_time"],
             "doctor": pending.get("doctor"),
+            "doctor_first": bool(pending.get("doctor_first")),
             "choosing_doctor": True,
         }
         state["pending_action"] = None
@@ -569,7 +576,19 @@ def get_assistant_reply(user_text: str, state: Any, api_key: str | None = None) 
     if flow.get("choosing_doctor"):
         return _choose_doctor(user_text, state)
     if not flow and _doctor_selection_requested(user_text) and not _explicit_booking_request(_normalize(user_text)):
-        return POLICIES_AR["doctors"] + "\n\nلبدء اختيار طبيب، ابدأ طلب حجز أولًا."
+        state["flow"] = {"type": "create", "doctor_first": True, "choosing_doctor": True}
+        if _extract_doctor(user_text) or _no_doctor_preference(user_text):
+            return _choose_doctor(user_text, state)
+        return _doctor_options()
+    if flow.get("doctor_first"):
+        normalized = _normalize(user_text).strip(" .،,!?؟")
+        service = _standalone_service(normalized)
+        if not flow.get("service") and service:
+            return _prepare_flow(state, flow, normalized)
+        if flow.get("service") and re.fullmatch(r"20\d{2}-\d{2}-\d{2}\s+\d{1,2}:\d{2}", normalized):
+            flow["date"] = _extract_date(normalized)
+            flow["time"] = _extract_time(normalized)
+            return _prepare_flow(state, flow, "")
     if not api_key:
         return _get_rule_based_assistant_reply(user_text, state)
     try:

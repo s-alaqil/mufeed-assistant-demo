@@ -54,6 +54,9 @@ class AppointmentRequest(BaseModel):
     @field_validator("doctor")
     @classmethod
     def doctor_must_be_in_catalog(cls, value: str | None) -> str | None:
+        for doctor in DOCTORS_AR:
+            if value in {f"{doctor['name']} الافتراضي", f"{doctor['name']} الافتراضية"}:
+                return doctor["name"]
         if value is not None and value not in {doctor["name"] for doctor in DOCTORS_AR}:
             raise ValueError("اختر طبيبًا من القائمة المتاحة.")
         return value

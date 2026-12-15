@@ -295,7 +295,7 @@ class BookingActionTests(unittest.TestCase):
 
         reply = get_assistant_reply("من هم الأطباء؟", state)
 
-        self.assertIn("د. لينا الافتراضية", reply)
+        self.assertIn("د. لينا", reply)
         self.assertIn("خيالية", reply)
 
     def test_rule_based_assistant_lists_complaint_types_without_treating_it_as_a_complaint(self):
@@ -314,7 +314,7 @@ class BookingActionTests(unittest.TestCase):
     def test_arabic_policy_catalog_covers_demo_topics_and_unknown_answers(self):
         self.assertEqual(NO_SHOW_POLICY, POLICIES_AR["no_show"])
         self.assertEqual(len(DOCTORS_AR), 3)
-        self.assertTrue(all("افتراضي" in doctor["name"] for doctor in DOCTORS_AR))
+        self.assertTrue(all("افتراضي" not in doctor["name"] for doctor in DOCTORS_AR))
         self.assertIn("شخصيات خيالية", POLICIES_AR["doctors"])
         self.assertEqual(
             set(COMPLAINT_RESPONSES_AR),

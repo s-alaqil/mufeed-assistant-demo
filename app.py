@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import os
+from datetime import date, timedelta
 from typing import Any
 
 import streamlit as st
 
 from actions import seed_bookings
 from assistant import get_assistant_reply
+from policies import DOCTORS_AR
+from schemas import DentalService
 
 st.set_page_config(
     page_title="مفيد | مساعد العيادة",
@@ -257,6 +260,46 @@ def render_message(message: dict[str, Any]) -> None:
         st.markdown(message["content"])
 
 
+def render_booking_options() -> str | None:
+    flow = st.session_state.flow or {}
+    pending = st.session_state.pending_action or {}
+    if pending.get("type") == "create" and pending.get("doctor_first"):
+        confirm, cancel = st.columns(2)
+        if confirm.button("نعم، أؤكد الحجز", key="confirm_doctor_booking"):
+            return "نعم"
+        if cancel.button("إلغاء الحجز", key="cancel_doctor_booking"):
+            return "لا"
+    elif flow.get("choosing_doctor"):
+        columns = st.columns(len(DOCTORS_AR) + 1)
+        for index, doctor in enumerate(DOCTORS_AR):
+            if columns[index].button(
+                f"{doctor['name']} — {doctor['specialty']}",
+                key=f"choose_doctor_{index}",
+                use_container_width=True,
+            ):
+                return doctor["name"]
+        if columns[-1].button("بدون تفضيل", key="no_doctor_preference", use_container_width=True):
+            return "بدون تفضيل"
+    elif flow.get("doctor_first") and not pending:
+        if not flow.get("service"):
+            columns = st.columns(len(DentalService))
+            for column, service in zip(columns, DentalService):
+                if column.button(service.value, key=f"choose_{service.name}", use_container_width=True):
+                    return service.value
+        elif not flow.get("date") or not flow.get("time"):
+            with st.form("doctor_booking_datetime"):
+                date_column, time_column = st.columns(2)
+                chosen_date = date_column.date_input("تاريخ الموعد", value=None, min_value=date.today())
+                chosen_time = time_column.time_input("وقت الموعد", value=None, step=timedelta(minutes=1))
+                submitted = st.form_submit_button("متابعة")
+                if submitted:
+                    if chosen_date is None or chosen_time is None:
+                        st.error("اختر تاريخ الموعد ووقته للمتابعة.")
+                    else:
+                        return f"{chosen_date.isoformat()} {chosen_time.strftime('%H:%M')}"
+    return None
+
+
 def main() -> None:
     init_state()
     try:
@@ -317,6 +360,8 @@ def main() -> None:
     for message in st.session_state.messages:
         render_message(message)
 
+    if not prompt:
+        prompt = render_booking_options()
     typed_prompt = st.chat_input("اكتب رسالتك هنا…")
     prompt = typed_prompt or prompt
 
