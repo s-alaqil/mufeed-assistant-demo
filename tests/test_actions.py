@@ -25,6 +25,15 @@ class BookingActionTests(unittest.TestCase):
                 "فحص أسنان",
             )
 
+    def test_create_booking_rejects_unsupported_service(self):
+        with self.assertRaisesRegex(ValueError, "غير متاحة"):
+            create_booking(
+                self.bookings,
+                (date.today() + timedelta(days=1)).isoformat(),
+                "10:00",
+                "ليزر",
+            )
+
     def test_cancel_requires_explicit_user_confirmation(self):
         booking_id = "MF-2048"
         prepared = prepare_cancellation(self.bookings, booking_id)
@@ -109,6 +118,7 @@ class BookingActionTests(unittest.TestCase):
         state = {"bookings": self.bookings, "pending_action": None, "flow": None}
         first_reply = get_assistant_reply("أريد حجز موعد", state)
         self.assertIn("الخدمة", first_reply)
+        self.assertNotIn("غير متاحة", first_reply)
 
         second_reply = get_assistant_reply("تنظيف الأسنان", state)
         self.assertIn("التاريخ", second_reply)
@@ -121,6 +131,16 @@ class BookingActionTests(unittest.TestCase):
         final_reply = get_assistant_reply("نعم", state)
         self.assertIn("تم إنشاء حجز تجريبي", final_reply)
         self.assertEqual(len(self.bookings), 2)
+
+    def test_rule_based_assistant_rejects_unsupported_service_and_keeps_flow(self):
+        state = {"bookings": self.bookings, "pending_action": None, "flow": None}
+        get_assistant_reply("أريد حجز موعد", state)
+
+        reply = get_assistant_reply("ليزر", state)
+
+        self.assertIn("غير متاحة", reply)
+        self.assertEqual(state["flow"]["type"], "create")
+        self.assertIsNone(state["pending_action"])
 
     def test_rule_based_assistant_answers_no_show_policy(self):
         state = {"bookings": self.bookings, "pending_action": None, "flow": None}

@@ -14,6 +14,9 @@ Streamlit session. No real appointment or payment is changed.
 - Follow-up questions to collect service, date, time, and booking ID.
 - Explicit confirmation before creating, rescheduling, cancelling, or
   simulating a refund.
+- Rule-based extraction followed by Pydantic validation for supported services,
+  appointment dates, times, and reschedule requests. Pydantic models can produce
+  JSON Schema; no AI API is called or prompted to emit JSON.
 - A seeded demo booking (`MF-2048`) for trying existing-booking flows.
 - No OpenAI key, paid API, real payment processing, or patient data storage.
 

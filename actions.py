@@ -4,9 +4,14 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from policies import NO_SHOW_POLICY, REFUND_NOTICE
+from pydantic import ValidationError
 
-SERVICES = {"فحص أسنان", "تنظيف أسنان", "استشارة"}
+from policies import NO_SHOW_POLICY, REFUND_NOTICE
+from schemas import (
+    AppointmentRequest,
+    RescheduleRequest,
+    validation_message,
+)
 
 CONFIRMATION_WORDS = {
     "نعم",
@@ -79,14 +84,22 @@ def create_booking(
     appointment_time: Any,
     service: Any,
 ) -> dict[str, Any]:
-    if not isinstance(service, str) or service not in SERVICES:
-        raise ValueError("اختر خدمة من: فحص أسنان، تنظيف أسنان، استشارة.")
-    normalized_date = _validate_date(appointment_date)
-    normalized_time = _validate_time(appointment_time)
+    try:
+        request = AppointmentRequest.model_validate(
+            {
+                "service": service,
+                "appointment_date": appointment_date,
+                "appointment_time": appointment_time,
+            }
+        )
+    except ValidationError as exc:
+        raise ValueError(validation_message(exc, service)) from exc
+    normalized_date = request.appointment_date.isoformat()
+    normalized_time = request.appointment_time.strftime("%H:%M")
     booking_id = f"MF-{uuid4().hex[:6].upper()}"
     booking = {
         "booking_id": booking_id,
-        "service": service,
+        "service": request.service.value,
         "date": normalized_date,
         "time": normalized_time,
         "status": "confirmed",
@@ -103,11 +116,21 @@ def prepare_reschedule(
     new_date: Any,
     new_time: Any,
 ) -> dict[str, Any]:
-    booking = _find_booking(bookings, booking_id)
+    try:
+        request = RescheduleRequest.model_validate(
+            {
+                "booking_id": booking_id,
+                "new_date": new_date,
+                "new_time": new_time,
+            }
+        )
+    except ValidationError as exc:
+        raise ValueError(validation_message(exc)) from exc
+    booking = _find_booking(bookings, request.booking_id)
     if booking["status"] != "confirmed":
         raise ValueError("يمكن تعديل الحجوزات المؤكدة فقط.")
-    normalized_date = _validate_date(new_date)
-    normalized_time = _validate_time(new_time)
+    normalized_date = request.new_date.isoformat()
+    normalized_time = request.new_time.strftime("%H:%M")
     pending_action = {
         "type": "reschedule",
         "booking_id": booking["booking_id"],

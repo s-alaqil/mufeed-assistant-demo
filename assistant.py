@@ -5,12 +5,20 @@ import unicodedata
 from datetime import date, timedelta
 from typing import Any
 
+from pydantic import ValidationError
+
 from actions import (
     confirm_pending_action,
     get_no_show_policy,
     prepare_cancellation,
     prepare_refund,
     prepare_reschedule,
+)
+from schemas import (
+    AppointmentRequest,
+    RescheduleRequest,
+    ServiceSelection,
+    validation_message,
 )
 
 AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok"}
@@ -19,6 +27,17 @@ SERVICE_ALIASES = {
     "فحص أسنان": ("فحص", "كشف", "معاينة"),
     "تنظيف أسنان": ("تنظيف",),
     "استشارة": ("استشارة",),
+}
+SERVICE_REQUEST_WORDS = {
+    "اريد",
+    "ابغى",
+    "ابي",
+    "احتاج",
+    "احجز",
+    "حجز",
+    "موعد",
+    "جديد",
+    "خدمه",
 }
 
 
@@ -80,7 +99,23 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
         flow["booking_id"] = booking_id
 
     if flow_type == "create":
-        flow["service"] = flow.get("service") or _extract_service(text)
+        flow.setdefault("service", None)
+        if not flow.get("service"):
+            service = _extract_service(text)
+            if service:
+                flow["service"] = service
+            elif text.strip() and not _extract_date(text) and not _extract_time(text):
+                candidate = " ".join(
+                    word for word in text.split() if word not in SERVICE_REQUEST_WORDS
+                )
+                if candidate:
+                    try:
+                        flow["service"] = ServiceSelection.model_validate(
+                            {"service": candidate}
+                        ).service.value
+                    except ValidationError as exc:
+                        state["flow"] = flow
+                        return validation_message(exc, candidate)
         flow["date"] = flow.get("date") or _extract_date(text)
         flow["time"] = flow.get("time") or _extract_time(text)
         missing = []
@@ -93,16 +128,37 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
         if missing:
             state["flow"] = flow
             return "لإكمال الحجز التجريبي، أحتاج " + "، و".join(missing) + "."
+        try:
+            request = AppointmentRequest.model_validate(
+                {
+                    "service": flow["service"],
+                    "appointment_date": flow["date"],
+                    "appointment_time": flow["time"],
+                }
+            )
+        except ValidationError as exc:
+            invalid_fields = {
+                str(error["loc"][0])
+                for error in exc.errors()
+                if error.get("loc")
+            }
+            if "appointment_date" in invalid_fields:
+                flow["date"] = None
+            if "appointment_time" in invalid_fields:
+                flow["time"] = None
+            state["flow"] = flow
+            return validation_message(exc, flow["service"])
         state["pending_action"] = {
             "type": "create",
-            "service": flow["service"],
-            "new_date": flow["date"],
-            "new_time": flow["time"],
+            "service": request.service.value,
+            "new_date": request.appointment_date.isoformat(),
+            "new_time": request.appointment_time.strftime("%H:%M"),
         }
         state["flow"] = None
         return (
-            f"سأحجز **{flow['service']}** بتاريخ **{flow['date']}** "
-            f"الساعة **{flow['time']}**. هل تؤكد؟ أجب بنعم أو لا."
+            f"سأحجز **{request.service.value}** بتاريخ "
+            f"**{request.appointment_date.isoformat()}** الساعة "
+            f"**{request.appointment_time.strftime('%H:%M')}**. هل تؤكد؟ أجب بنعم أو لا."
         )
 
     if not flow.get("booking_id"):
@@ -141,12 +197,31 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
             state["flow"] = flow
             return "لتعديل الموعد، أحتاج " + "، و".join(missing) + "."
         try:
+            request = RescheduleRequest.model_validate(
+                {
+                    "booking_id": flow["booking_id"],
+                    "new_date": flow["date"],
+                    "new_time": flow["time"],
+                }
+            )
             result = prepare_reschedule(
                 state["bookings"],
-                flow["booking_id"],
-                flow["date"],
-                flow["time"],
+                request.booking_id,
+                request.new_date.isoformat(),
+                request.new_time.strftime("%H:%M"),
             )
+        except ValidationError as exc:
+            invalid_fields = {
+                str(error["loc"][0])
+                for error in exc.errors()
+                if error.get("loc")
+            }
+            if "new_date" in invalid_fields:
+                flow["date"] = None
+            if "new_time" in invalid_fields:
+                flow["time"] = None
+            state["flow"] = flow
+            return validation_message(exc)
         except ValueError as exc:
             state["flow"] = None
             return str(exc)
