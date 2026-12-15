@@ -17,23 +17,30 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    html, body, [class*="css"] {
-        font-family: "Tahoma", "Arial", sans-serif;
-    }
+    html, body, [class*="css"] { font-family: "Tahoma", "Arial", sans-serif; }
     [data-testid="stAppViewContainer"] {
         direction: rtl;
         background:
-          radial-gradient(ellipse at 92% 0%, rgba(13,148,136,.10), transparent 34%),
-          #f5fafa;
+          radial-gradient(ellipse 290px 220px at 0% 100%, rgba(202, 163, 242, .52), transparent 72%),
+          radial-gradient(ellipse 340px 220px at 100% 100%, rgba(155, 229, 244, .58), transparent 72%),
+          radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.92), transparent 58%),
+          #f4f5ff;
     }
     [data-testid="stHeader"] { background: transparent; }
+    [data-testid="stMainBlockContainer"] {
+        max-width: 1540px;
+        padding-top: 1.8rem;
+        padding-bottom: 2rem;
+    }
     [data-testid="stChatMessage"] {
         direction: rtl;
         text-align: right;
-        border: 1px solid #e5eeee;
-        border-radius: 18px;
-        padding: 1rem 1.1rem;
-        box-shadow: 0 5px 18px rgba(20, 70, 75, .035);
+        border: 1px solid rgba(112, 132, 212, .10);
+        border-radius: 30px;
+        padding: 1.35rem 1.5rem;
+        background: rgba(255, 255, 255, .92);
+        box-shadow: 0 14px 36px rgba(75, 91, 174, .10);
+        margin-bottom: 1rem;
     }
     [data-testid="stMain"] [data-testid="stMarkdownContainer"] {
         direction: rtl;
@@ -46,45 +53,176 @@ st.markdown(
     [data-testid="stChatInput"] {
         direction: rtl;
     }
+    [data-testid="stChatInput"] > div {
+        border: 1px solid rgba(89, 125, 232, .20);
+        border-radius: 22px;
+        background: rgba(255, 255, 255, .96);
+        box-shadow: 0 9px 26px rgba(78, 96, 182, .09);
+    }
+    [data-testid="stChatInput"] > div:focus-within {
+        border-color: #4380f7;
+        box-shadow: 0 0 0 3px rgba(67, 128, 247, .13);
+    }
     [data-testid="stChatInput"] textarea {
         text-align: right;
     }
     .hero {
+        position: relative;
+        overflow: hidden;
+        min-height: 250px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
         direction: rtl;
         text-align: right;
-        padding: 1.5rem 1.7rem;
-        border-radius: 24px;
-        color: #123b3d;
-        background: linear-gradient(120deg, #d9f3ee 0%, #effaf8 54%, #ffffff 100%);
-        border: 1px solid #d5ece7;
-        margin-bottom: 1rem;
+        padding: 1.25rem 2.3rem;
+        border-radius: 36px;
+        background:
+          radial-gradient(circle at 12% 25%, rgba(255,255,255,.17) 0 2px, transparent 3px),
+          linear-gradient(112deg, #347bf4 0 43%, #d9b8f5 43% 64%, #fffdf8 64% 100%);
+        border: 1px solid rgba(255, 255, 255, .86);
+        box-shadow: 0 20px 46px rgba(79, 99, 194, .16);
+        margin-bottom: 2rem;
     }
-    .hero h1 { margin: 0 0 .3rem 0; font-size: 2rem; text-align: right; }
-    .hero p { margin: 0; color: #47696a; text-align: right; }
+    .hero::before {
+        content: "";
+        position: absolute;
+        left: -48px;
+        bottom: -96px;
+        width: 250px;
+        height: 170px;
+        border-radius: 50%;
+        background: #a9e8f4;
+        opacity: .9;
+    }
+    .hero::after {
+        content: "";
+        position: absolute;
+        right: -38px;
+        bottom: -72px;
+        width: 170px;
+        height: 105px;
+        border-radius: 50% 50% 0 0;
+        background: #ffe091;
+        transform: rotate(-13deg);
+    }
+    .hero-copy {
+        position: relative;
+        z-index: 2;
+        flex: 1;
+        padding: 1rem 1.2rem;
+        text-align: center;
+    }
+    .hero-brand {
+        color: #3175ee;
+        font-size: clamp(3rem, 6vw, 5rem);
+        font-weight: 800;
+        line-height: 1.05;
+        letter-spacing: -.045em;
+    }
+    .hero-subtitle {
+        margin-top: .5rem;
+        color: #2867cf;
+        font-size: clamp(1.05rem, 2vw, 1.45rem);
+        font-weight: 700;
+    }
+    .hero-smile {
+        width: 68px;
+        height: 15px;
+        margin: .45rem auto 0;
+        border-bottom: 6px solid #347bf4;
+        border-radius: 0 0 50% 50%;
+    }
+    .hero-mascot {
+        position: relative;
+        z-index: 2;
+        flex: 0 0 42%;
+        min-height: 215px;
+        display: grid;
+        place-items: center;
+    }
+    .hero-tooth {
+        font-size: clamp(7rem, 13vw, 11rem);
+        line-height: 1;
+        filter: drop-shadow(0 16px 13px rgba(18, 45, 114, .28));
+        transform: rotate(-7deg);
+        animation: tooth-bob 4.2s ease-in-out infinite;
+    }
+    .hero-spark {
+        position: absolute;
+        color: #ffda67;
+        font-size: 2.8rem;
+        font-weight: 800;
+    }
+    .hero-spark-one { top: 16%; right: 21%; transform: rotate(14deg); }
+    .hero-spark-two { top: 30%; left: 18%; color: #bed0ff; font-size: 2.1rem; }
+    .hero-heart {
+        position: absolute;
+        top: 12%;
+        left: 38%;
+        color: rgba(197, 219, 255, .48);
+        font-size: 4.2rem;
+        line-height: 1;
+    }
+    @keyframes tooth-bob {
+        0%, 100% { transform: translateY(0) rotate(-7deg); }
+        50% { transform: translateY(-7px) rotate(-4deg); }
+    }
     .quick-actions-title {
         direction: rtl;
         text-align: center;
-        font-size: 1.15rem;
-        font-weight: 600;
-        margin-bottom: .75rem;
+        color: #3475e8;
+        font-size: 1.4rem;
+        font-weight: 800;
+        margin-bottom: 1rem;
+    }
+    .quick-actions-title::before,
+    .quick-actions-title::after {
+        content: "";
+        display: inline-block;
+        width: 3.4rem;
+        height: 2px;
+        margin: 0 1rem .35rem;
+        background: #a9c2ff;
     }
     .stButton > button {
-        border-radius: 14px;
-        border: 1px solid #d5e8e5;
-        min-height: 2.8rem;
+        border-radius: 24px;
+        border: 1px solid rgba(117, 139, 227, .12);
+        min-height: 4rem;
+        color: #27386c;
+        background: linear-gradient(180deg, #fff 0%, #fdfdff 100%);
         font-weight: 600;
-        transition: all .15s ease;
+        font-size: 1.05rem;
+        box-shadow: 0 9px 22px rgba(77, 95, 183, .12);
+        transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
     }
     .stButton > button:hover {
-        border-color: #0d9488;
-        color: #087c72;
-        transform: translateY(-1px);
+        border-color: rgba(82, 128, 241, .48);
+        color: #235fc6;
+        box-shadow: 0 13px 27px rgba(77, 95, 183, .18);
+        transform: translateY(-2px);
     }
-    div[data-testid="stMetric"] {
-        background: #f5fbfa;
-        padding: .8rem;
-        border: 1px solid #e2efed;
-        border-radius: 16px;
+    hr {
+        height: 1px;
+        border: 0;
+        background: linear-gradient(90deg, transparent, rgba(142, 161, 231, .36), transparent);
+        margin: 2rem 0;
+    }
+    @media (max-width: 700px) {
+        [data-testid="stMainBlockContainer"] { padding: 1rem .75rem 1.4rem; }
+        .hero { min-height: 170px; padding: .7rem; border-radius: 26px; }
+        .hero-copy { padding: .6rem .3rem; }
+        .hero-mascot { flex-basis: 38%; min-height: 150px; }
+        .hero-spark-one { top: 15%; right: 10%; font-size: 1.8rem; }
+        .hero-spark-two { top: 28%; left: 8%; font-size: 1.5rem; }
+        .hero-heart { font-size: 2.8rem; }
+        .quick-actions-title::before,
+        .quick-actions-title::after { width: 1.6rem; margin-inline: .5rem; }
+        .stButton > button { min-height: 3.7rem; padding: .35rem .45rem; font-size: .9rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .hero-tooth { animation: none; }
+        .stButton > button { transition: none; }
     }
     </style>
     """,
@@ -98,9 +236,9 @@ def init_state() -> None:
             {
                 "role": "assistant",
                 "content": (
-                    "أهلًا بك! أنا **مفيد** 🦷\n\n"
-                    "أستطيع مساعدتك في حجز موعد أو تعديل حجز تجريبي أو إلغائه، "
-                    "والإجابة عن سياسة عدم الحضور."
+                    "أهلًا بك! أنا **مفيد** 👋\n\n"
+                    "أساعدك في حجز موعد أو تعديل موعدك أو إلغائه.\n\n"
+                    "**كيف أقدر أساعدك اليوم؟**"
                 ),
             }
         ]
@@ -124,7 +262,17 @@ def main() -> None:
     st.markdown(
         """
         <div class="hero">
-          <h1>مفيد، معك خطوة بخطوة 🦷</h1>
+          <div class="hero-copy">
+            <div class="hero-brand">مفيد</div>
+            <div class="hero-subtitle">مساعدك في حجز مواعيد العيادة</div>
+            <div class="hero-smile"></div>
+          </div>
+          <div class="hero-mascot" aria-hidden="true">
+            <span class="hero-tooth">🦷</span>
+            <span class="hero-spark hero-spark-one">✦</span>
+            <span class="hero-spark hero-spark-two">✦</span>
+            <span class="hero-heart">♡</span>
+          </div>
         </div>
         """,
         unsafe_allow_html=True,
