@@ -8,8 +8,11 @@ from typing import Any
 from pydantic import ValidationError
 
 from actions import (
+    CONFIRMATION_WORDS,
+    REJECTION_WORDS,
     confirm_pending_action,
     get_no_show_policy,
+    normalize_confirmation,
     prepare_cancellation,
     prepare_refund,
     prepare_reschedule,
@@ -24,12 +27,10 @@ from schemas import (
 from openai_client import OpenAIError, classify_message
 from policies import COMPLAINT_RESPONSES_AR, COMPLAINT_TYPES_AR, DOCTORS_AR, POLICIES_AR
 
-AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok", "aywa", "aiwa", "na3am"}
-NEGATIVE = {"لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel", "la2"}
 SERVICE_ALIASES = {
-    "فحص أسنان": ("فحص", "كشف", "معاينة"),
-    "تنظيف أسنان": ("تنظيف",),
-    "استشارة": ("استشارة",),
+    "فحص أسنان": ("فحص", "كشف", "معاينة", "checkup", "check-up", "check up", "dental examination", "fa7s", "kashf"),
+    "تنظيف أسنان": ("تنظيف", "cleaning", "teeth cleaning", "dental cleaning", "tanthif", "tanzeef"),
+    "استشارة": ("استشارة", "استشاره", "consultation", "consult", "istishara", "esteshara"),
 }
 SERVICE_REQUEST_WORDS = {
     "اريد",
@@ -58,6 +59,7 @@ NO_SHOW_MARKERS = (
 def _normalize(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).lower()
     text = text.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي"}))
+    text = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789"))
     text = "".join(
         char for char in text
         if char != "\u0640" and unicodedata.category(char) != "Mn"
@@ -68,7 +70,11 @@ def _normalize(text: str) -> str:
 def _wants_complaint(text: str) -> bool:
     phrases = {
         "مساعده", "مساعدة", "اريد تقديم شكوى", "ابغى اقدم شكوى",
-        "لدي شكوى", "عندي شكوى", "i want to complain",
+        "لدي شكوى", "عندي شكوى", "ابي اقدم شكوى", "أريد تقديم شكوى",
+        "أبي أشتكي", "أبغى أشتكي", "أريد أن أشتكي",
+        "help", "complaint", "file a complaint", "i want to complain",
+        "i have a complaint", "i want to make a complaint",
+        "shakwa", "shakwaa", "3andi shakwa", "abgha ashtaki", "abi ashtaki",
     }
     return _normalize(text).strip(" .،,!?؟") in {_normalize(phrase) for phrase in phrases}
 
@@ -76,7 +82,9 @@ def _wants_complaint(text: str) -> bool:
 def _complaint_reply(user_text: str, state: Any) -> str:
     flow = state["flow"]
     normalized = _normalize(user_text).strip(" .،,!?؟")
-    if normalized in {_normalize(text) for text in ("إلغاء الشكوى", "إلغاء الشكاية", "cancel complaint")}:
+    if normalized in {_normalize(text) for text in (
+        "إلغاء الشكوى", "إلغاء الشكاية", "cancel complaint", "cancel the complaint", "alghi el shakwa",
+    )}:
         state["flow"] = flow.get("previous_flow")
         return "تم إلغاء الشكوى دون إرسالها." + (
             " يمكنك متابعة طلبك السابق." if state["flow"] else ""
@@ -86,10 +94,18 @@ def _complaint_reply(user_text: str, state: Any) -> str:
             return "اكتب تفاصيل شكواك دون معلومات شخصية أو صحية حساسة."
         return "اختر نوع الشكوى من الأزرار أو اكتب نوعها."
     if not flow.get("complaint_type"):
-        complaint_type = next(
-            (key for key, label in COMPLAINT_TYPES_AR.items() if _normalize(label) == normalized),
-            None,
-        )
+        aliases = {
+            "appointment": ("موعد", "الموعد", "حجز", "الحجز", "مشكلة في الموعد", "appointment", "booking", "maw3ed", "7ajz"),
+            "waiting_time": ("انتظار", "الانتظار", "تأخير", "التأخير", "waiting", "waiting time", "delay", "late", "entezar", "ta5eer"),
+            "staff": ("الموظفين", "الموظف", "التعامل", "الاستقبال", "staff", "reception", "employees", "mowazaf", "esteqbal"),
+            "billing": ("الرسوم", "الدفع", "الفاتورة", "billing", "payment", "fees", "refund", "daf3", "flos"),
+            "service": ("خدمة", "service", "treatment", "5edma", "khedma"),
+            "other": ("أخرى", "اخرى", "غير ذلك", "other", "other complaint", "a5ra"),
+        }
+        complaint_type = next((
+            key for key, label in COMPLAINT_TYPES_AR.items()
+            if normalized in {_normalize(item) for item in (label, *aliases[key])}
+        ), None)
         if not complaint_type:
             return "لم أتعرف على نوع الشكوى. اختر نوعًا من الأزرار المتاحة."
         flow["complaint_type"] = complaint_type
@@ -137,7 +153,8 @@ def _doctor_selection_requested(text: str) -> bool:
 
 def _no_doctor_preference(text: str) -> bool:
     return bool(re.search(
-        r"\b(?:بدون تفضيل|بدون طبيب|لا يهم|اي طبيب|اي دكتور|no preference|any doctor)\b",
+        r"\b(?:بدون تفضيل|بدون طبيب|لا يهم|اي طبيب|اي دكتور|"
+        r"no preference|any doctor|no specific doctor|ay doctor|ay dokto?r)\b",
         _normalize(text),
     ))
 
@@ -174,7 +191,7 @@ def _extract_booking_id(text: str) -> str | None:
 
 def _extract_service(text: str) -> str | None:
     for service, aliases in SERVICE_ALIASES.items():
-        if any(alias in text for alias in aliases):
+        if any(re.search(rf"(?<!\w){re.escape(_normalize(alias))}(?!\w)", text) for alias in aliases):
             return service
     return None
 
@@ -440,13 +457,16 @@ def _handle_pending_action(user_text: str, state: Any) -> str:
         if _extract_doctor(normalized) or _no_doctor_preference(normalized):
             return _choose_doctor(user_text, state)
         return _doctor_options()
-    if normalized not in AFFIRMATIVE and normalized not in NEGATIVE:
+    confirmation = normalize_confirmation(user_text)
+    affirmative = {normalize_confirmation(word) for word in CONFIRMATION_WORDS}
+    negative = {normalize_confirmation(word) for word in REJECTION_WORDS}
+    if confirmation not in affirmative and confirmation not in negative:
         return "يوجد إجراء بانتظار التأكيد. أجب «نعم» للتنفيذ أو «لا» للإلغاء."
     try:
         result = confirm_pending_action(
             state["bookings"],
             state.get("pending_action"),
-            normalized in AFFIRMATIVE,
+            confirmation in affirmative,
             user_text,
         )
     except ValueError as exc:
@@ -563,7 +583,8 @@ def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) ->
     if intent.intent == "policy_query":
         return POLICIES_AR[intent.policy_topic or "unknown"]
     if intent.intent == "complaint":
-        return COMPLAINT_RESPONSES_AR[intent.complaint_type or "other"]
+        state["flow"] = {"type": "complaint", "previous_flow": state.get("flow")}
+        return "آسف لما حدث. اختر نوع الشكوى من الأزرار أو اكتب نوعها."
     if intent.intent == "greeting":
         return "أهلًا بك! كيف أستطيع مساعدتك في خدمات العيادة الافتراضية؟"
 

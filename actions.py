@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from typing import Any
+import unicodedata
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -30,7 +31,39 @@ CONFIRMATION_WORDS = {
     "aywa",
     "aiwa",
     "na3am",
+    "ايوا",
+    "ايوه",
+    "اجل",
+    "اكيد",
+    "اوافق",
+    "yes please",
+    "yes i confirm",
+    "i confirm",
+    "sure",
+    "yup",
+    "y",
+    "na3m",
+    "naam",
+    "akeed",
+    "akid",
+    "tamam",
 }
+
+REJECTION_WORDS = {
+    "لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel", "la2",
+    "لا شكرا", "لا اريد", "no thanks", "no thank you", "nope", "n", "la", "laa",
+}
+
+
+def normalize_confirmation(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).lower()
+    text = text.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي"}))
+    text = "".join(
+        char for char in text if char != "\u0640" and unicodedata.category(char) != "Mn"
+    )
+    for punctuation in "؟?!.,،":
+        text = text.replace(punctuation, " ")
+    return " ".join(text.split())
 
 
 def _validate_date(value: Any) -> str:
@@ -260,17 +293,14 @@ def confirm_pending_action(
     if not isinstance(confirmed, bool):
         raise ValueError("قيمة التأكيد غير صحيحة.")
 
-    normalized_reply = latest_user_message.strip().lower()
-    for punctuation in "؟?!.,،":
-        normalized_reply = normalized_reply.replace(punctuation, " ")
-    normalized_reply = " ".join(normalized_reply.split())
+    normalized_reply = normalize_confirmation(latest_user_message)
     if not confirmed:
         return {
             "ok": True,
             "clear_pending": True,
             "message": "تم إلغاء الإجراء المعلّق دون إجراء أي تغيير.",
         }
-    if normalized_reply not in CONFIRMATION_WORDS:
+    if normalized_reply not in {normalize_confirmation(word) for word in CONFIRMATION_WORDS}:
         raise ValueError("لا أنفذ التغيير إلا بعد رد تأكيد واضح مثل «نعم» أو «أؤكد».")
 
     action_type = pending_action.get("type")

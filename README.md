@@ -4,6 +4,9 @@ Mufeed is an Arabic-first interactive demo for a fictional dental clinic.
 It can use OpenAI to classify messages in Arabic, English, or Arabizi and
 extract booking details. Policy and complaint replies come from local files,
 and booking changes are handled locally after explicit confirmation.
+With an API key the model interprets Arabic, English and Arabizi (including
+common misspellings); understanding every wording is not guaranteed. Without
+a key, the local parser supports only limited known expressions.
 Users can create, reschedule, and cancel demo bookings, ask about refund
 eligibility, and read the no-show policy.
 
@@ -21,7 +24,8 @@ Streamlit session. No real appointment or payment is changed.
   in the current chat session, are not sent to OpenAI in this flow, and are
   not delivered to customer service; no actual follow-up occurs.
 - Explicit confirmation before creating, rescheduling, cancelling, or
-  simulating a refund.
+  simulating a refund. Confirmation uses a limited list of clear expressions;
+  ambiguous replies are not treated as consent.
 - Pydantic validation for extracted services, appointment dates, times,
   and reschedule requests. Changes still require explicit user confirmation.
 - A seeded demo booking (`MF-2048`) for trying existing-booking flows.
