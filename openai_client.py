@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 from pydantic import ValidationError
 
-from policies import POLICIES_AR
+from policies import DOCTORS_AR, POLICIES_AR
 from schemas import AssistantIntent
 
 MODEL = "gpt-4o-mini"
@@ -40,6 +40,9 @@ def classify_message(api_key: str, user_text: str, flow_type: str | None) -> Ass
         "Extract only details explicitly supplied; never invent them. "
         "Supported services are فحص أسنان, تنظيف أسنان, استشارة; translate their names "
         "to Arabic, but preserve unsupported requested services. "
+        "For a booking, extract a doctor only if the user explicitly names one; use "
+        "the exact catalog name if it matches, otherwise preserve the requested name. "
+        f"Doctor catalog: {json.dumps(DOCTORS_AR, ensure_ascii=False)}. "
         "Use YYYY-MM-DD for dates and HH:MM for times; leave ambiguous values null. "
         "Set reported_no_show only if the user explicitly says they missed the appointment. "
         f"Today is {date.today().isoformat()}; active flow: {flow_type or 'none'}. "

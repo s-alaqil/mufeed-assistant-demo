@@ -14,6 +14,7 @@ Streamlit session. No real appointment or payment is changed.
 
 - Right-to-left Arabic chat UI with quick action buttons.
 - Follow-up questions to collect service, date, time, and booking ID.
+- Optional selection of a fictional doctor from the clinic's list.
 - Explicit confirmation before creating, rescheduling, cancelling, or
   simulating a refund.
 - Pydantic validation for extracted services, appointment dates, times,

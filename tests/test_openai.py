@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from actions import seed_bookings
+from actions import create_booking, seed_bookings
 from assistant import get_assistant_reply
 from openai_client import OpenAIError, classify_message
 from policies import POLICIES_AR
@@ -22,6 +22,7 @@ def intent(**changes):
         "appointment_date": None,
         "appointment_time": None,
         "booking_id": None,
+        "doctor": None,
     }
     values.update(changes)
     return AssistantIntent(**values)
@@ -103,8 +104,9 @@ class AssistantOpenAITests(unittest.TestCase):
 
         classify.return_value = intent(policy_topic="services")
         second = get_assistant_reply("ابي احجز موعد بكره عند دكتور محمد", self.state, "test-key")
-        self.assertIn("لا يدعم اختيار طبيب", second)
+        self.assertIn("اختيار الطبيب اختياري", second)
         self.assertEqual(self.state["flow"]["date"], (date.today() + timedelta(days=1)).isoformat())
+        get_assistant_reply("بدون تفضيل", self.state, "test-key")
 
         third = get_assistant_reply("فحص اسنان", self.state, "test-key")
         self.assertIn("الوقت", third)
@@ -166,6 +168,72 @@ class AssistantOpenAITests(unittest.TestCase):
         classify.return_value = intent(intent="cancel", booking_id="MF-2048")
         self.assertIn("أرسل رقم", get_assistant_reply("cancel my booking", self.state, "test-key"))
         self.assertIsNone(self.state["pending_action"])
+
+    @patch("assistant.classify_message")
+    def test_selected_doctor_is_confirmed_and_saved(self, classify):
+        appointment_date = (date.today() + timedelta(days=2)).isoformat()
+        classify.return_value = intent(
+            intent="create_booking", service="فحص أسنان", doctor="د. لينا الافتراضية",
+            appointment_date=appointment_date, appointment_time="10:30",
+        )
+        reply = get_assistant_reply(
+            "أريد حجز فحص أسنان عند دكتور لينا", self.state, "test-key",
+        )
+        self.assertIn("لينا", reply)
+        self.assertIn("هل تؤكد", reply)
+        self.assertEqual(len(self.state["bookings"]), 1)
+        confirmation = get_assistant_reply("نعم", self.state, "test-key")
+        self.assertIn("لينا", confirmation)
+        bookings = [b for b in self.state["bookings"].values() if b["booking_id"] != "MF-2048"]
+        self.assertEqual(bookings[0]["doctor"], "د. لينا الافتراضية")
+
+    @patch("assistant.classify_message")
+    def test_change_doctor_at_confirmation_and_reject_unknown(self, classify):
+        appointment_date = (date.today() + timedelta(days=2)).isoformat()
+        classify.return_value = intent(
+            intent="create_booking", service="فحص أسنان",
+            appointment_date=appointment_date, appointment_time="10:30",
+        )
+        get_assistant_reply("أريد حجز موعد", self.state, "test-key")
+        reply = get_assistant_reply("اريد تحديد طبيبط", self.state, "test-key")
+        self.assertIn("لينا", reply)
+        self.assertIsNone(self.state["pending_action"])
+        self.assertIn("لم أتعرف", get_assistant_reply("دكتور محمد", self.state, "test-key"))
+        self.assertEqual(len(self.state["bookings"]), 1)
+        reply = get_assistant_reply("samer", self.state, "test-key")
+        self.assertIn("سامر", reply)
+        self.assertIn("هل تؤكد", reply)
+        self.assertEqual(len(self.state["bookings"]), 1)
+        get_assistant_reply("نعم", self.state, "test-key")
+        saved = [b for b in self.state["bookings"].values() if b["booking_id"] != "MF-2048"]
+        self.assertEqual(saved[0]["doctor"], "د. سامر الافتراضي")
+
+    @patch("assistant.classify_message")
+    def test_doctor_is_optional_even_after_selection_prompt(self, classify):
+        classify.return_value = intent(
+            intent="create_booking", service="استشارة",
+            appointment_date=(date.today() + timedelta(days=1)).isoformat(),
+            appointment_time="09:30",
+        )
+        get_assistant_reply("أريد حجز موعد", self.state, "test-key")
+        self.assertIn(
+            "اختيار الطبيب اختياري",
+            get_assistant_reply("اريد تحديد الطبيب", self.state, "test-key"),
+        )
+        self.assertIsNone(self.state["pending_action"])
+        reply = get_assistant_reply("بدون تفضيل", self.state, "test-key")
+        self.assertIn("دون تحديد طبيب", reply)
+        get_assistant_reply("yes", self.state, "test-key")
+        saved = [b for b in self.state["bookings"].values() if b["booking_id"] != "MF-2048"]
+        self.assertIsNone(saved[0]["doctor"])
+
+    def test_create_booking_rejects_doctors_not_in_catalog(self):
+        with self.assertRaisesRegex(ValueError, "الطبيب غير متاح"):
+            create_booking(
+                self.state["bookings"], (date.today() + timedelta(days=1)).isoformat(),
+                "10:30", "فحص أسنان", "د. محمد",
+            )
+        self.assertEqual(len(self.state["bookings"]), 1)
 
 
 if __name__ == "__main__":

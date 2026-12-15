@@ -64,6 +64,7 @@ def seed_bookings() -> dict[str, dict[str, Any]]:
         booking_id: {
             "booking_id": booking_id,
             "service": "فحص أسنان",
+            "doctor": None,
             "date": demo_date.isoformat(),
             "time": "10:30",
             "status": "confirmed",
@@ -79,7 +80,7 @@ def _find_booking(bookings: dict[str, dict[str, Any]], booking_id: Any) -> dict[
         raise ValueError("أرسل رقم الحجز.")
     booking = bookings.get(booking_id.strip().upper())
     if booking is None:
-        raise ValueError("لم أجد هذا الحجز في سجلات العرض التجريبية.")
+        raise ValueError("لم أجد هذا الحجز في سجلات العرض الافتراضية.")
     return booking
 
 
@@ -88,6 +89,7 @@ def create_booking(
     appointment_date: Any,
     appointment_time: Any,
     service: Any,
+    doctor: Any = None,
 ) -> dict[str, Any]:
     try:
         request = AppointmentRequest.model_validate(
@@ -95,6 +97,7 @@ def create_booking(
                 "service": service,
                 "appointment_date": appointment_date,
                 "appointment_time": appointment_time,
+                "doctor": doctor,
             }
         )
     except ValidationError as exc:
@@ -105,6 +108,7 @@ def create_booking(
     booking = {
         "booking_id": booking_id,
         "service": request.service.value,
+        "doctor": request.doctor,
         "date": normalized_date,
         "time": normalized_time,
         "status": "confirmed",
@@ -113,7 +117,7 @@ def create_booking(
         "refund_status": "not_requested",
     }
     bookings[booking_id] = booking
-    return {"ok": True, "message": "تم إنشاء حجز تجريبي.", "booking": booking}
+    return {"ok": True, "message": "تم إنشاء حجز افتراضي.", "booking": booking}
 
 
 def prepare_reschedule(
@@ -184,11 +188,11 @@ def prepare_refund(
     if reported_no_show and booking["status"] != "confirmed":
         raise ValueError("يجب أن يكون الموعد مؤكدًا قبل تسجيل عدم الحضور.")
     if not reported_no_show and booking["status"] not in {"cancelled", "no_show"}:
-        raise ValueError("ألغِ الحجز أولًا قبل طلب الاسترداد التجريبي.")
+        raise ValueError("ألغِ الحجز أولًا قبل طلب الاسترداد الافتراضي.")
     if booking["payment_status"] != "paid_demo":
-        raise ValueError("لا يوجد دفع تجريبي مسجل لهذا الحجز.")
+        raise ValueError("لا يوجد دفع افتراضي مسجل لهذا الحجز.")
     if booking["refund_status"] == "simulated_refunded":
-        raise ValueError("تم تسجيل الاسترداد التجريبي لهذا الحجز مسبقًا.")
+        raise ValueError("تم تسجيل الاسترداد الافتراضي لهذا الحجز مسبقًا.")
 
     refund_booking = (
         {**booking, "status": "no_show"} if reported_no_show else booking
@@ -276,6 +280,7 @@ def confirm_pending_action(
             pending_action.get("new_date"),
             pending_action.get("new_time"),
             pending_action.get("service"),
+            pending_action.get("doctor"),
         )
         return {
             "ok": True,
@@ -290,23 +295,23 @@ def confirm_pending_action(
             raise ValueError("لم يعد هذا الحجز مؤكدًا.")
         booking["status"] = "cancelled"
         booking["cancelled_at"] = datetime.now().isoformat(timespec="seconds")
-        result = "تم تسجيل إلغاء تجريبي للحجز."
+        result = "تم تسجيل إلغاء افتراضي للحجز."
     elif action_type == "reschedule":
         if booking["status"] != "confirmed":
             raise ValueError("لم يعد هذا الحجز مؤكدًا.")
         booking["date"] = _validate_date(pending_action.get("new_date"))
         booking["time"] = _validate_time(pending_action.get("new_time"))
-        result = "تم تسجيل تغيير الموعد التجريبي."
+        result = "تم تسجيل تغيير الموعد الافتراضي."
     elif action_type == "refund":
         if booking["refund_status"] == "simulated_refunded":
-            raise ValueError("تم تسجيل الاسترداد التجريبي لهذا الحجز مسبقًا.")
+            raise ValueError("تم تسجيل الاسترداد الافتراضي لهذا الحجز مسبقًا.")
         reported_no_show = bool(pending_action.get("reported_no_show"))
         if reported_no_show and booking["status"] != "confirmed":
             raise ValueError("يجب أن يكون الموعد مؤكدًا قبل تسجيل عدم الحضور.")
         if not reported_no_show and booking["status"] not in {"cancelled", "no_show"}:
             raise ValueError("يجب إلغاء الحجز أو تسجيل عدم الحضور قبل الاسترداد.")
         if booking["payment_status"] != "paid_demo":
-            raise ValueError("لا يوجد دفع تجريبي مسجل لهذا الحجز.")
+            raise ValueError("لا يوجد دفع افتراضي مسجل لهذا الحجز.")
         refund_booking = (
             {**booking, "status": "no_show"} if reported_no_show else booking
         )
@@ -321,7 +326,7 @@ def confirm_pending_action(
             else f"مع رسوم محاكاة {fee_percent}%"
         )
         result = (
-            f"تم تسجيل استرداد تجريبي {fee_description}؛ "
+            f"تم تسجيل استرداد افتراضي {fee_description}؛ "
             "لم تتم أي حركة مالية حقيقية."
         )
     else:

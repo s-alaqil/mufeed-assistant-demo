@@ -269,7 +269,7 @@ def main() -> None:
     else:
         api_key = api_key.strip()
     st.caption(
-        "عرض تجريبي: تُرسل الرسائل إلى OpenAI عند تفعيل الربط. "
+        "عرض افتراضي: تُرسل الرسائل إلى OpenAI عند تفعيل الربط. "
         "لا تُدخل معلومات صحية أو شخصية حساسة."
     )
 
@@ -303,6 +303,7 @@ def main() -> None:
             ("📅 احجز موعدًا", "أريد حجز موعد"),
             ("🔄 غيّر موعدي", "أريد إعادة جدولة الحجز MF-2048"),
             ("✖️ ألغِ موعدي", "أريد إلغاء الحجز MF-2048"),
+            ("👩‍⚕️ اختر الطبيب", "أريد تحديد الطبيب"),
         ]
         columns = st.columns(len(quick_actions))
         for column, (label, action_prompt) in zip(columns, quick_actions):

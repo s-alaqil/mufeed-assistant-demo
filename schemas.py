@@ -6,6 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from policies import DOCTORS_AR
+
 
 class AssistantIntent(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -26,6 +28,7 @@ class AssistantIntent(BaseModel):
     appointment_date: str | None
     appointment_time: str | None
     booking_id: str | None
+    doctor: str | None
 
 
 class DentalService(str, Enum):
@@ -46,6 +49,14 @@ class AppointmentRequest(BaseModel):
     service: DentalService = Field(description="الخدمة المطلوبة")
     appointment_date: date = Field(description="تاريخ الموعد، بصيغة YYYY-MM-DD")
     appointment_time: time = Field(description="وقت الموعد بصيغة HH:MM")
+    doctor: str | None = None
+
+    @field_validator("doctor")
+    @classmethod
+    def doctor_must_be_in_catalog(cls, value: str | None) -> str | None:
+        if value is not None and value not in {doctor["name"] for doctor in DOCTORS_AR}:
+            raise ValueError("اختر طبيبًا من القائمة المتاحة.")
+        return value
 
     @field_validator("appointment_date")
     @classmethod
@@ -99,4 +110,6 @@ def validation_message(error: ValidationError, original_value: Any = None) -> st
         return "صيغة الوقت غير صالحة. استخدم نظام 24 ساعة، مثل 10:30."
     if "booking_id" in fields:
         return "رقم الحجز غير صحيح. استخدم رقمًا مثل MF-2048."
+    if "doctor" in fields:
+        return "الطبيب غير متاح. اختر طبيبًا من القائمة المتاحة."
     return "بعض تفاصيل الطلب غير صالحة. تحقق من الخدمة والتاريخ والوقت."

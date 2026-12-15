@@ -22,7 +22,7 @@ from schemas import (
     validation_message,
 )
 from openai_client import OpenAIError, classify_message
-from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
+from policies import COMPLAINT_RESPONSES_AR, DOCTORS_AR, POLICIES_AR
 
 AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok", "aywa", "aiwa", "na3am"}
 NEGATIVE = {"لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel", "la2"}
@@ -63,6 +63,63 @@ def _normalize(text: str) -> str:
         if char != "\u0640" and unicodedata.category(char) != "Mn"
     )
     return " ".join(text.split())
+
+
+def _extract_doctor(text: str) -> str | None:
+    normalized = _normalize(text)
+    matches = [
+        doctor["name"]
+        for doctor in DOCTORS_AR
+        if any(
+            re.search(rf"(?<!\w){re.escape(_normalize(alias))}(?!\w)", normalized)
+            for alias in doctor["aliases"]
+        )
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _mentions_doctor(text: str) -> bool:
+    return bool(re.search(r"\b(?:ال)?(?:دكتور\w*|طبيب\w*|doctor|dr)\b", _normalize(text)))
+
+
+def _doctor_selection_requested(text: str) -> bool:
+    normalized = _normalize(text)
+    if _extract_doctor(normalized) and not re.search(r"\b(?:من|معلومات|who|about)\b", normalized):
+        return True
+    return _mentions_doctor(normalized) and bool(re.search(
+        r"\b(?:اختيار|اختار|اختر|تحديد|احدد|ابي|اريد|ابغى|عند|مع|choose|select|with)\b",
+        normalized,
+    ))
+
+
+def _no_doctor_preference(text: str) -> bool:
+    return bool(re.search(
+        r"\b(?:بدون تفضيل|بدون طبيب|لا يهم|اي طبيب|اي دكتور|no preference|any doctor)\b",
+        _normalize(text),
+    ))
+
+
+def _doctor_options() -> str:
+    doctors = "، ".join(f"{doctor['name']} ({doctor['specialty']})" for doctor in DOCTORS_AR)
+    return (
+        f"اختيار الطبيب اختياري. الأطباء الافتراضيون: {doctors}. "
+        "اكتب اسم الطبيب أو «بدون تفضيل». لا نتحقق من توفر المواعيد الفعلية."
+    )
+
+
+def _choose_doctor(user_text: str, state: Any) -> str:
+    flow = state["flow"]
+    text = _normalize(user_text).strip(" .،,!?؟")
+    if text in {"الغاء الحجز", "الغاء الطلب", "cancel booking"}:
+        state["flow"] = None
+        return "تم إلغاء طلب الحجز دون إجراء أي تغيير."
+    no_preference = _no_doctor_preference(text)
+    doctor = _extract_doctor(user_text)
+    if not doctor and not no_preference:
+        return "لم أتعرف على الطبيب المطلوب. " + _doctor_options()
+    flow["doctor"] = doctor
+    flow.pop("choosing_doctor", None)
+    return _prepare_flow(state, flow, "")
 
 
 def _extract_booking_id(text: str) -> str | None:
@@ -136,9 +193,11 @@ def _extract_time(text: str) -> str | None:
 
 
 def _format_booking(booking: dict[str, Any]) -> str:
+    doctor = booking.get("doctor") or "دون تحديد طبيب"
     return (
         f"\n\n**رقم الحجز:** `{booking['booking_id']}`"
         f"\n\n**الخدمة:** {booking['service']}"
+        f"\n\n**الطبيب:** {doctor}"
         f"\n\n**التاريخ والوقت:** {booking['date']} — {booking['time']}"
     )
 
@@ -198,13 +257,14 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
             missing.append("الوقت بصيغة 24 ساعة، مثل 10:30")
         if missing:
             state["flow"] = flow
-            return "لإكمال الحجز التجريبي، أحتاج " + "، و".join(missing) + "."
+            return "لإكمال الحجز الافتراضي، أحتاج " + "، و".join(missing) + "."
         try:
             request = AppointmentRequest.model_validate(
                 {
                     "service": flow["service"],
                     "appointment_date": flow["date"],
                     "appointment_time": flow["time"],
+                    "doctor": flow.get("doctor"),
                 }
             )
         except ValidationError as exc:
@@ -224,17 +284,20 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
             "service": request.service.value,
             "new_date": request.appointment_date.isoformat(),
             "new_time": request.appointment_time.strftime("%H:%M"),
+            "doctor": request.doctor,
         }
         state["flow"] = None
+        doctor_text = f"مع **{request.doctor}**" if request.doctor else "دون تحديد طبيب"
         return (
             f"سأحجز **{request.service.value}** بتاريخ "
-            f"**{request.appointment_date.isoformat()}** دون تحديد طبيب، الساعة "
-            f"**{request.appointment_time.strftime('%H:%M')}**. هل تؤكد؟ أجب بنعم أو لا."
+            f"**{request.appointment_date.isoformat()}** {doctor_text}، الساعة "
+            f"**{request.appointment_time.strftime('%H:%M')}**. هل تؤكد؟ أجب بنعم أو لا. "
+            "يمكنك اختيار الطبيب قبل التأكيد بكتابة اسمه أو «أريد تحديد الطبيب»."
         )
 
     if not flow.get("booking_id"):
         state["flow"] = flow
-        return "أرسل رقم الحجز التجريبي. يمكنك تجربة الرقم `MF-2048`."
+        return "أرسل رقم الحجز الافتراضي. يمكنك تجربة الرقم `MF-2048`."
 
     if flow_type == "cancel":
         try:
@@ -310,6 +373,23 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
 
 def _handle_pending_action(user_text: str, state: Any) -> str:
     normalized = _normalize(user_text)
+    pending = state.get("pending_action") or {}
+    if pending.get("type") == "create" and (
+        _mentions_doctor(normalized) or _extract_doctor(normalized)
+        or _no_doctor_preference(normalized)
+    ):
+        state["flow"] = {
+            "type": "create",
+            "service": pending["service"],
+            "date": pending["new_date"],
+            "time": pending["new_time"],
+            "doctor": pending.get("doctor"),
+            "choosing_doctor": True,
+        }
+        state["pending_action"] = None
+        if _extract_doctor(normalized) or _no_doctor_preference(normalized):
+            return _choose_doctor(user_text, state)
+        return _doctor_options()
     if normalized not in AFFIRMATIVE and normalized not in NEGATIVE:
         return "يوجد إجراء بانتظار التأكيد. أجب «نعم» للتنفيذ أو «لا» للإلغاء."
     try:
@@ -331,6 +411,31 @@ def _get_rule_based_assistant_reply(user_text: str, state: Any) -> str:
     normalized = _normalize(user_text)
     if state.get("pending_action"):
         return _handle_pending_action(user_text, state)
+
+    current_flow = state.get("flow")
+    if not current_flow and _explicit_booking_request(normalized) and (
+        _mentions_doctor(normalized) or _extract_doctor(normalized)
+    ):
+        flow = {
+            "type": "create",
+            "service": _extract_service(normalized),
+            "date": _extract_date(normalized),
+            "time": _extract_time(normalized),
+        }
+        state["flow"] = flow
+        if _no_doctor_preference(normalized):
+            return _prepare_flow(state, flow, "")
+        doctor = _extract_doctor(normalized)
+        if doctor:
+            flow["doctor"] = doctor
+            return _prepare_flow(state, flow, "")
+        flow["choosing_doctor"] = True
+        return _doctor_options()
+    if current_flow and current_flow.get("type") == "create" and _doctor_selection_requested(normalized):
+        current_flow["choosing_doctor"] = True
+        if _extract_doctor(normalized):
+            return _choose_doctor(user_text, state)
+        return _doctor_options()
 
     if any(
         phrase in normalized
@@ -354,7 +459,6 @@ def _get_rule_based_assistant_reply(user_text: str, state: Any) -> str:
         state["flow"] = None
         return COMPLAINT_RESPONSES_AR[_complaint_type(normalized)]
 
-    current_flow = state.get("flow")
     if current_flow:
         return _prepare_flow(state, current_flow, normalized)
 
@@ -393,7 +497,10 @@ def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) ->
         current_flow = state.get("flow") or {}
         if _explicit_booking_request(normalized):
             intent = intent.model_copy(update={"intent": "create_booking"})
-        elif current_flow and _is_flow_detail(detail, current_flow["type"], service):
+        elif current_flow and (
+            _is_flow_detail(detail, current_flow["type"], service)
+            or (current_flow["type"] == "create" and _doctor_selection_requested(detail))
+        ):
             flow_intents = {
                 "create": "create_booking", "reschedule": "reschedule",
                 "cancel": "cancel", "refund": "refund",
@@ -408,7 +515,7 @@ def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) ->
     if intent.intent == "complaint":
         return COMPLAINT_RESPONSES_AR[intent.complaint_type or "other"]
     if intent.intent == "greeting":
-        return "أهلًا بك! كيف أستطيع مساعدتك في خدمات العيادة التجريبية؟"
+        return "أهلًا بك! كيف أستطيع مساعدتك في خدمات العيادة الافتراضية؟"
 
     flow_type = {
         "create_booking": "create",
@@ -443,19 +550,29 @@ def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) ->
         flow["reported_no_show"] = True
 
     state["flow"] = flow
-    reply = _prepare_flow(state, flow, "")
-    if flow_type == "create" and re.search(r"\b(?:دكتور\w*|طبيب\w*|doctor|dr)\b", normalized):
-        return "الحجز التجريبي لا يدعم اختيار طبيب أو التحقق من توفره.\n\n" + reply
-    return reply
+    if flow_type == "create":
+        doctor = _extract_doctor(user_text)
+        if _no_doctor_preference(user_text):
+            flow["doctor"] = None
+        elif doctor:
+            flow["doctor"] = doctor
+        elif intent.doctor or _mentions_doctor(user_text):
+            flow["choosing_doctor"] = True
+            return _doctor_options()
+    return _prepare_flow(state, flow, "")
 
 
 def get_assistant_reply(user_text: str, state: Any, api_key: str | None = None) -> str:
     if state.get("pending_action"):
         return _handle_pending_action(user_text, state)
+    flow = state.get("flow") or {}
+    if flow.get("choosing_doctor"):
+        return _choose_doctor(user_text, state)
+    if not flow and _doctor_selection_requested(user_text) and not _explicit_booking_request(_normalize(user_text)):
+        return POLICIES_AR["doctors"] + "\n\nلبدء اختيار طبيب، ابدأ طلب حجز أولًا."
     if not api_key:
         return _get_rule_based_assistant_reply(user_text, state)
     try:
-        flow = state.get("flow") or {}
         intent = classify_message(api_key, user_text, flow.get("type"))
     except OpenAIError as exc:
         return f"تعذر فهم الرسالة عبر OpenAI: {exc} لم يُنفذ أي إجراء."

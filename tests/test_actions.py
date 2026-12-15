@@ -259,7 +259,7 @@ class BookingActionTests(unittest.TestCase):
         self.assertEqual(len(self.bookings), 1)
 
         final_reply = get_assistant_reply("نعم", state)
-        self.assertIn("تم إنشاء حجز تجريبي", final_reply)
+        self.assertIn("تم إنشاء حجز افتراضي", final_reply)
         self.assertEqual(len(self.bookings), 2)
 
     def test_rule_based_assistant_rejects_unsupported_service_and_keeps_flow(self):
@@ -309,7 +309,7 @@ class BookingActionTests(unittest.TestCase):
     def test_rule_based_assistant_answers_no_show_policy(self):
         state = {"bookings": self.bookings, "pending_action": None, "flow": None}
         reply = get_assistant_reply("ما سياسة عدم الحضور؟", state)
-        self.assertIn("سياسة تجريبية", reply)
+        self.assertIn("سياسة افتراضية", reply)
 
     def test_arabic_policy_catalog_covers_demo_topics_and_unknown_answers(self):
         self.assertEqual(NO_SHOW_POLICY, POLICIES_AR["no_show"])
