@@ -11,7 +11,7 @@ st.set_page_config(
     page_title="مفيد | مساعد العيادة",
     page_icon="🦷",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 st.markdown(
@@ -27,12 +27,6 @@ st.markdown(
           #f5fafa;
     }
     [data-testid="stHeader"] { background: transparent; }
-    [data-testid="stSidebar"] {
-        direction: rtl;
-        border-left: 1px solid #e1eceb;
-        border-right: 0;
-        background: #ffffff;
-    }
     [data-testid="stChatMessage"] {
         direction: rtl;
         text-align: right;
@@ -121,43 +115,6 @@ def init_state() -> None:
         st.session_state.flow = None
 
 
-def render_sidebar() -> None:
-    with st.sidebar:
-        st.markdown("## 🦷 مفيد")
-        st.caption("مساعد تجريبي مجاني — لا يحتاج API")
-        st.markdown("---")
-        st.markdown("### جرّب حجزًا جاهزًا")
-        demo_booking = next(iter(st.session_state.bookings.values()), None)
-        if demo_booking:
-            st.markdown(f"**رقم الحجز:** `{demo_booking['booking_id']}`")
-            st.write(f"**الخدمة:** {demo_booking['service']}")
-            st.write(f"**التاريخ:** {demo_booking['date']}")
-            st.write(f"**الوقت:** {demo_booking['time']}")
-            status_labels = {
-                "confirmed": "مؤكد",
-                "cancelled": "ملغي",
-                "no_show": "لم يحضر",
-            }
-            st.write(
-                f"**الحالة:** {status_labels.get(demo_booking['status'], demo_booking['status'])}"
-            )
-        st.info("كل الحجوزات والمدفوعات هنا تجريبية ولا تؤثر على أنظمة حقيقية.")
-        st.markdown("---")
-        if st.button(
-            "🗑️ بدء محادثة جديدة",
-            use_container_width=True,
-        ):
-            st.session_state.messages = [
-                {
-                    "role": "assistant",
-                    "content": "أهلًا بك! كيف أستطيع مساعدتك اليوم؟",
-                }
-            ]
-            st.session_state.pending_action = None
-            st.session_state.flow = None
-            st.rerun()
-
-
 def render_message(message: dict[str, Any]) -> None:
     avatar = "🦷" if message["role"] == "assistant" else "🙂"
     with st.chat_message(message["role"], avatar=avatar):
@@ -166,7 +123,6 @@ def render_message(message: dict[str, Any]) -> None:
 
 def main() -> None:
     init_state()
-    render_sidebar()
 
     st.markdown(
         """
@@ -184,8 +140,6 @@ def main() -> None:
         ("📅 احجز موعدًا", "أريد حجز موعد"),
         ("🔄 غيّر موعدي", "أريد إعادة جدولة الحجز MF-2048"),
         ("✖️ ألغِ موعدي", "أريد إلغاء الحجز MF-2048"),
-        ("💳 الاسترداد", "ما سياسة الاسترداد للحجز MF-2048؟"),
-        ("ℹ️ عدم الحضور", "ما سياسة عدم الحضور؟"),
     ]
     prompt = None
     columns = st.columns(len(quick_actions))
