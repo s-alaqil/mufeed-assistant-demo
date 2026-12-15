@@ -17,6 +17,9 @@ Streamlit session. No real appointment or payment is changed.
 - Optional selection of a fictional doctor from the clinic's list.
 - The doctor shortcut starts a step-by-step booking with doctor, service,
   date and time controls, followed by confirmation.
+- The help shortcut guides users through a simulated complaint. Details stay
+  in the current chat session, are not sent to OpenAI in this flow, and are
+  not delivered to customer service; no actual follow-up occurs.
 - Explicit confirmation before creating, rescheduling, cancelling, or
   simulating a refund.
 - Pydantic validation for extracted services, appointment dates, times,

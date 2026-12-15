@@ -8,7 +8,7 @@ import streamlit as st
 
 from actions import seed_bookings
 from assistant import get_assistant_reply
-from policies import DOCTORS_AR
+from policies import COMPLAINT_TYPES_AR, DOCTORS_AR
 from schemas import DentalService
 
 st.set_page_config(
@@ -260,10 +260,18 @@ def render_message(message: dict[str, Any]) -> None:
         st.markdown(message["content"])
 
 
-def render_booking_options() -> str | None:
+def render_flow_options() -> str | None:
     flow = st.session_state.flow or {}
     pending = st.session_state.pending_action or {}
-    if pending.get("type") == "create" and pending.get("doctor_first"):
+    if flow.get("type") == "complaint":
+        if not flow.get("complaint_type"):
+            columns = st.columns(3)
+            for index, (category, label) in enumerate(COMPLAINT_TYPES_AR.items()):
+                if columns[index % 3].button(label, key=f"complaint_{category}", use_container_width=True):
+                    return label
+        if st.button("إلغاء الشكوى", key="cancel_complaint"):
+            return "إلغاء الشكوى"
+    elif pending.get("type") == "create" and pending.get("doctor_first"):
         confirm, cancel = st.columns(2)
         if confirm.button("نعم، أؤكد الحجز", key="confirm_doctor_booking"):
             return "نعم"
@@ -312,7 +320,7 @@ def main() -> None:
     else:
         api_key = api_key.strip()
     st.caption(
-        "عرض افتراضي: تُرسل الرسائل إلى OpenAI عند تفعيل الربط. "
+        "عرض افتراضي: قد تُرسل بعض الرسائل إلى OpenAI عند تفعيل الربط. "
         "لا تُدخل معلومات صحية أو شخصية حساسة."
     )
 
@@ -347,21 +355,25 @@ def main() -> None:
             ("🔄 غيّر موعدي", "أريد إعادة جدولة الحجز MF-2048"),
             ("✖️ ألغِ موعدي", "أريد إلغاء الحجز MF-2048"),
             ("👩‍⚕️ اختر الطبيب", "أريد تحديد الطبيب"),
+            ("🆘 مساعدة", "أريد تقديم شكوى"),
         ]
-        columns = st.columns(len(quick_actions))
-        for column, (label, action_prompt) in zip(columns, quick_actions):
-            if column.button(
-                label,
-                use_container_width=True,
-            ):
-                prompt = action_prompt
+        complaint_in_progress = (st.session_state.flow or {}).get("type") == "complaint"
+        for start in range(0, len(quick_actions), 3):
+            columns = st.columns(3)
+            for column, (label, action_prompt) in zip(columns, quick_actions[start:start + 3]):
+                if column.button(
+                    label,
+                    disabled=complaint_in_progress and action_prompt != "أريد تقديم شكوى",
+                    use_container_width=True,
+                ):
+                    prompt = action_prompt
 
     st.markdown("---")
     for message in st.session_state.messages:
         render_message(message)
 
     if not prompt:
-        prompt = render_booking_options()
+        prompt = render_flow_options()
     typed_prompt = st.chat_input("اكتب رسالتك هنا…")
     prompt = typed_prompt or prompt
 

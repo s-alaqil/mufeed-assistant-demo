@@ -22,7 +22,7 @@ from schemas import (
     validation_message,
 )
 from openai_client import OpenAIError, classify_message
-from policies import COMPLAINT_RESPONSES_AR, DOCTORS_AR, POLICIES_AR
+from policies import COMPLAINT_RESPONSES_AR, COMPLAINT_TYPES_AR, DOCTORS_AR, POLICIES_AR
 
 AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok", "aywa", "aiwa", "na3am"}
 NEGATIVE = {"لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel", "la2"}
@@ -63,6 +63,49 @@ def _normalize(text: str) -> str:
         if char != "\u0640" and unicodedata.category(char) != "Mn"
     )
     return " ".join(text.split())
+
+
+def _wants_complaint(text: str) -> bool:
+    phrases = {
+        "مساعده", "مساعدة", "اريد تقديم شكوى", "ابغى اقدم شكوى",
+        "لدي شكوى", "عندي شكوى", "i want to complain",
+    }
+    return _normalize(text).strip(" .،,!?؟") in {_normalize(phrase) for phrase in phrases}
+
+
+def _complaint_reply(user_text: str, state: Any) -> str:
+    flow = state["flow"]
+    normalized = _normalize(user_text).strip(" .،,!?؟")
+    if normalized in {_normalize(text) for text in ("إلغاء الشكوى", "إلغاء الشكاية", "cancel complaint")}:
+        state["flow"] = flow.get("previous_flow")
+        return "تم إلغاء الشكوى دون إرسالها." + (
+            " يمكنك متابعة طلبك السابق." if state["flow"] else ""
+        )
+    if _wants_complaint(user_text):
+        if flow.get("complaint_type"):
+            return "اكتب تفاصيل شكواك دون معلومات شخصية أو صحية حساسة."
+        return "اختر نوع الشكوى من الأزرار أو اكتب نوعها."
+    if not flow.get("complaint_type"):
+        complaint_type = next(
+            (key for key, label in COMPLAINT_TYPES_AR.items() if _normalize(label) == normalized),
+            None,
+        )
+        if not complaint_type:
+            return "لم أتعرف على نوع الشكوى. اختر نوعًا من الأزرار المتاحة."
+        flow["complaint_type"] = complaint_type
+        return "اكتب تفاصيل شكواك باختصار، دون معلومات شخصية أو صحية حساسة."
+    if not user_text.strip():
+        return "يرجى كتابة تفاصيل الشكوى قبل المتابعة."
+    if len(user_text) > 2000:
+        return "الشكوى طويلة جدًا؛ اختصرها إلى 2000 حرف أو أقل."
+    label = COMPLAINT_TYPES_AR[flow["complaint_type"]]
+    state["flow"] = flow.get("previous_flow")
+    reply = (
+        f"شكرًا لمشاركتنا شكواك بشأن **{label}**، ونعتذر عن تجربتك. "
+        "في نظام فعلي سيتواصل معك ممثل خدمة العملاء. "
+        "هذه محاكاة فقط؛ لم تُرسل الشكوى ولن يحدث تواصل فعلي."
+    )
+    return reply + (" يمكنك متابعة طلبك السابق." if state["flow"] else "")
 
 
 def _extract_doctor(text: str) -> str | None:
@@ -571,8 +614,15 @@ def _handle_model_intent(user_text: str, state: Any, intent: AssistantIntent) ->
 
 def get_assistant_reply(user_text: str, state: Any, api_key: str | None = None) -> str:
     if state.get("pending_action"):
+        if _wants_complaint(user_text):
+            return "يوجد إجراء بانتظار التأكيد. أكّده أو ألغِه أولًا، ثم ابدأ الشكوى."
         return _handle_pending_action(user_text, state)
     flow = state.get("flow") or {}
+    if flow.get("type") == "complaint":
+        return _complaint_reply(user_text, state)
+    if _wants_complaint(user_text):
+        state["flow"] = {"type": "complaint", "previous_flow": flow or None}
+        return "اختر نوع الشكوى من الأزرار أو اكتب نوعها."
     if flow.get("choosing_doctor"):
         return _choose_doctor(user_text, state)
     if not flow and _doctor_selection_requested(user_text) and not _explicit_booking_request(_normalize(user_text)):
