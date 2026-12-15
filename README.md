@@ -1,9 +1,11 @@
 # Mufeed — Arabic Dental Clinic Assistant Demo
 
-Mufeed is a free, Arabic-first interactive demo for a fictional dental clinic.
-It uses simple intent and conversation rules rather than a paid language model
-or API. Users can create, reschedule, and cancel demo bookings, ask about
-refund eligibility, and read the no-show policy.
+Mufeed is an Arabic-first interactive demo for a fictional dental clinic.
+When an OpenRouter API key is configured, it uses OpenRouter's free-model
+router to understand conversational Arabic and extract booking details.
+Without a key, it falls back to simple intent and conversation rules.
+Users can create, reschedule, and cancel demo bookings, ask about refund
+eligibility, and read the no-show policy.
 
 All booking records and policies are fictional and live only in the current
 Streamlit session. No real appointment or payment is changed.
@@ -14,15 +16,16 @@ Streamlit session. No real appointment or payment is changed.
 - Follow-up questions to collect service, date, time, and booking ID.
 - Explicit confirmation before creating, rescheduling, cancelling, or
   simulating a refund.
-- Rule-based extraction followed by Pydantic validation for supported services,
-  appointment dates, times, and reschedule requests. Pydantic models can produce
-  JSON Schema; no AI API is called or prompted to emit JSON.
+- Pydantic validation for model-extracted services, appointment dates, times,
+  and reschedule requests. Changes still require explicit user confirmation.
 - A seeded demo booking (`MF-2048`) for trying existing-booking flows.
-- No OpenAI key, paid API, real payment processing, or patient data storage.
+- The app selects OpenRouter's free-model router and never requests a paid model.
+- No OpenAI integration, real payment processing, or patient data storage.
 
 ## Run locally
 
-Requires Python 3.10 or later. No API key or billing account is needed.
+Requires Python 3.10 or later. Without an API key the rule-based demo still
+works. OpenRouter free-model availability and rate limits may change.
 
 ```bash
 python -m venv .venv
@@ -42,8 +45,12 @@ python -m unittest discover -s tests -v
 1. Push this repository to GitHub.
 2. Create an app in Streamlit Community Cloud and select this repository,
    branch `main`, and file `app.py`.
-3. Deploy. No API key or Secrets configuration is required.
-4. Share the public Streamlit URL.
+3. In Streamlit app settings, add `OPENROUTER_API_KEY` under **Secrets** to
+   enable model responses. Do not commit the key to GitHub.
+4. Deploy and share the public Streamlit URL.
+
+OpenRouter receives the recent chat messages to produce a response. Do not
+enter real patient or other sensitive personal information in this demo.
 
 ## Demo policy
 

@@ -15,11 +15,13 @@ from actions import (
     prepare_reschedule,
 )
 from schemas import (
+    AssistantIntent,
     AppointmentRequest,
     RescheduleRequest,
     ServiceSelection,
     validation_message,
 )
+from openrouter_client import OpenRouterError, classify_message
 
 AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok"}
 NEGATIVE = {"لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel"}
@@ -254,7 +256,7 @@ def _handle_pending_action(user_text: str, state: Any) -> str:
     return result["message"]
 
 
-def get_assistant_reply(user_text: str, state: Any) -> str:
+def _get_rule_based_assistant_reply(user_text: str, state: Any) -> str:
     normalized = _normalize(user_text)
     if state.get("pending_action"):
         return _handle_pending_action(user_text, state)
@@ -298,3 +300,59 @@ def get_assistant_reply(user_text: str, state: Any) -> str:
         "وشرح **سياسة عدم الحضور** أو **الاسترداد التجريبي**. "
         "اكتب ما تريد أو اختر أحد الأزرار أعلاه."
     )
+
+
+def _handle_model_intent(state: Any, intent: AssistantIntent) -> str:
+    if intent.intent == "no_show_policy":
+        state["flow"] = None
+        return get_no_show_policy()["policy"]
+    if intent.intent == "general":
+        state["flow"] = None
+        return intent.reply or "كيف أستطيع مساعدتك؟"
+
+    flow_type = {
+        "create_booking": "create",
+        "reschedule": "reschedule",
+        "cancel": "cancel",
+        "refund": "refund",
+    }[intent.intent]
+    flow = state.get("flow")
+    if not flow or flow.get("type") != flow_type:
+        flow = {"type": flow_type}
+
+    if intent.service:
+        service = _extract_service(_normalize(intent.service))
+        if service:
+            flow["service"] = service
+        else:
+            try:
+                flow["service"] = ServiceSelection.model_validate(
+                    {"service": intent.service}
+                ).service.value
+            except ValidationError as exc:
+                return validation_message(exc, intent.service)
+    if intent.appointment_date:
+        flow["date"] = intent.appointment_date.isoformat()
+    if intent.appointment_time:
+        flow["time"] = intent.appointment_time.strftime("%H:%M")
+    if intent.booking_id:
+        flow["booking_id"] = intent.booking_id.upper()
+
+    state["flow"] = flow
+    return _prepare_flow(state, flow, "")
+
+
+def get_assistant_reply(
+    user_text: str,
+    state: Any,
+    api_key: str | None = None,
+) -> str:
+    if state.get("pending_action"):
+        return _handle_pending_action(user_text, state)
+    if not api_key:
+        return _get_rule_based_assistant_reply(user_text, state)
+    try:
+        intent = classify_message(api_key, user_text, state)
+    except OpenRouterError as exc:
+        return str(exc)
+    return _handle_model_intent(state, intent)

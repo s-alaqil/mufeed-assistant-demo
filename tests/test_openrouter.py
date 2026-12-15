@@ -1,0 +1,94 @@
+import json
+import unittest
+from datetime import date, timedelta
+from unittest.mock import patch
+
+from assistant import get_assistant_reply
+from openrouter_client import FREE_MODEL, classify_message
+from schemas import AssistantIntent
+
+
+class FakeResponse:
+    def __init__(self, content):
+        self.content = content
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self):
+        return json.dumps(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(self.content, ensure_ascii=False)
+                        }
+                    }
+                ]
+            }
+        ).encode("utf-8")
+
+
+class OpenRouterTests(unittest.TestCase):
+    def test_client_requests_free_router_and_parses_intent(self):
+        model_response = {
+            "intent": "create_booking",
+            "service": "تنظيف أسنان",
+            "appointment_date": (date.today() + timedelta(days=1)).isoformat(),
+            "appointment_time": "10:30",
+            "reply": "",
+        }
+        state = {
+            "messages": [{"role": "user", "content": "أريد تنظيف أسنان غدًا"}],
+            "flow": {"type": "create"},
+        }
+
+        with patch(
+            "openrouter_client.urlopen",
+            return_value=FakeResponse(model_response),
+        ) as mocked_urlopen:
+            result = classify_message("test-key", "أريد تنظيف أسنان غدًا", state)
+
+        request = mocked_urlopen.call_args.args[0]
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["model"], FREE_MODEL)
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
+        self.assertEqual(result.intent, "create_booking")
+        self.assertEqual(result.service, "تنظيف أسنان")
+
+    def test_model_extracted_booking_still_requires_user_confirmation(self):
+        state = {
+            "bookings": {"MF-2048": {"booking_id": "MF-2048", "status": "confirmed"}},
+            "pending_action": None,
+            "flow": None,
+        }
+        intent = AssistantIntent.model_validate(
+            {
+                "intent": "create_booking",
+                "service": "تنظيف أسنان",
+                "appointment_date": (date.today() + timedelta(days=1)).isoformat(),
+                "appointment_time": "10:30",
+            }
+        )
+
+        with patch("assistant.classify_message", return_value=intent):
+            reply = get_assistant_reply(
+                "أبغى موعد تنظيف الأسنان غدًا الساعة 10:30",
+                state,
+                api_key="test-key",
+            )
+
+        self.assertIn("هل تؤكد", reply)
+        self.assertEqual(state["pending_action"]["type"], "create")
+        self.assertEqual(len(state["bookings"]), 1)
+
+        confirmation = get_assistant_reply("نعم", state, api_key="test-key")
+        self.assertIn("تم إنشاء حجز تجريبي", confirmation)
+        self.assertEqual(len(state["bookings"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,111 @@
+from __future__ import annotations
+
+import json
+from datetime import date
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from pydantic import ValidationError
+
+from schemas import AssistantIntent
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+FREE_MODEL = "openrouter/free"
+
+
+class OpenRouterError(RuntimeError):
+    """Raised when OpenRouter cannot return a valid assistant intent."""
+
+
+def _recent_messages(state: Any, user_text: str) -> list[dict[str, str]]:
+    messages = state.get("messages", [])
+    recent = [
+        {"role": item["role"], "content": item["content"][:1500]}
+        for item in messages[-8:]
+        if item.get("role") in {"user", "assistant"}
+        and isinstance(item.get("content"), str)
+    ]
+    if not recent or recent[-1] != {"role": "user", "content": user_text}:
+        recent.append({"role": "user", "content": user_text})
+    return recent
+
+
+def classify_message(api_key: str, user_text: str, state: Any) -> AssistantIntent:
+    active_flow = state.get("flow")
+    system_prompt = (
+        "أنت محلل نوايا لمساعد عيادة أسنان افتراضي. حلل الرسالة وسياق المحادثة "
+        "وأعد كائن JSON فقط بالمفاتيح intent, service, appointment_date, "
+        "appointment_time, booking_id, reply. "
+        "القيم المسموحة لـ intent هي create_booking وreschedule وcancel وrefund "
+        "وno_show_policy وgeneral. "
+        "الخدمات المعتمدة: فحص أسنان، تنظيف أسنان، استشارة. اكتب التاريخ بصيغة "
+        "YYYY-MM-DD والوقت بصيغة HH:MM، واستخدم null لما لا تعرفه. التاريخ "
+        f"اليوم هو {date.today().isoformat()}. حالة المحادثة الحالية: "
+        f"{json.dumps(active_flow, ensure_ascii=False)}. "
+        "استخرج فقط ما ذكره المستخدم صراحة أو ما يفهم بوضوح من السياق. لا تدّع "
+        "أن حجزًا أو إلغاءً أو استردادًا نُفذ. اجعل reply ردًا عربيًا موجزًا "
+        "للاستفسارات العامة فقط؛ لا تقدم تشخيصًا طبيًا ولا تطلب بيانات مريض."
+    )
+    payload = {
+        "model": FREE_MODEL,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            *_recent_messages(state, user_text),
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.1,
+        "max_tokens": 500,
+    }
+    request = Request(
+        OPENROUTER_URL,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-Title": "Mufeed Dental Assistant Demo",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=45) as response:
+            response_body = response.read()
+    except HTTPError as exc:
+        raise OpenRouterError(
+            f"رفض OpenRouter الطلب (HTTP {exc.code}). تحقق من المفتاح وتوفر النموذج المجاني."
+        ) from exc
+    except (URLError, TimeoutError) as exc:
+        raise OpenRouterError(
+            "تعذر الاتصال بـOpenRouter الآن. حاول مرة أخرى بعد قليل."
+        ) from exc
+
+    try:
+        envelope = json.loads(response_body.decode("utf-8"))
+        content = envelope["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(
+                item.get("text", "")
+                for item in content
+                if isinstance(item, dict)
+            )
+        if not isinstance(content, str):
+            raise TypeError("Assistant response content is not text")
+        content = content.strip()
+        if content.startswith("```"):
+            content = content.removeprefix("```json").removeprefix("```").strip()
+            if content.endswith("```"):
+                content = content[:-3].strip()
+        result = json.loads(content)
+        return AssistantIntent.model_validate(result)
+    except (
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        KeyError,
+        IndexError,
+        TypeError,
+        ValidationError,
+    ) as exc:
+        raise OpenRouterError(
+            "وصل رد غير مكتمل من النموذج. أعد إرسال رسالتك."
+        ) from exc

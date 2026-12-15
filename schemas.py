@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, time
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -17,6 +17,24 @@ class ServiceSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     service: DentalService = Field(description="إحدى خدمات العيادة الافتراضية")
+
+
+class AssistantIntent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    intent: Literal[
+        "create_booking",
+        "reschedule",
+        "cancel",
+        "refund",
+        "no_show_policy",
+        "general",
+    ]
+    service: str | None = None
+    appointment_date: date | None = None
+    appointment_time: time | None = None
+    booking_id: str | None = None
+    reply: str = Field(default="", max_length=2000)
 
 
 class AppointmentRequest(BaseModel):
