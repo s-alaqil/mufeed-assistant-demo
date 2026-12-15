@@ -2,9 +2,8 @@
 
 Mufeed is an Arabic-first interactive demo for a fictional dental clinic.
 When a Gemini API key is configured, it uses Gemini to understand
-conversational Arabic and extract booking details. OpenRouter remains as an
-optional fallback provider. Without a provider key, it falls back to simple
-intent and conversation rules.
+conversational Arabic and extract booking details. Without a key, it falls back
+to simple intent and conversation rules.
 Users can create, reschedule, and cancel demo bookings, ask about refund
 eligibility, and read the no-show policy.
 
@@ -20,13 +19,13 @@ Streamlit session. No real appointment or payment is changed.
 - Pydantic validation for model-extracted services, appointment dates, times,
   and reschedule requests. Changes still require explicit user confirmation.
 - A seeded demo booking (`MF-2048`) for trying existing-booking flows.
-- Gemini is the primary model provider; OpenRouter's free-model router is optional.
+- Gemini is the model provider.
 - No OpenAI integration, real payment processing, or patient data storage.
 
 ## Run locally
 
 Requires Python 3.10 or later. Without an API key the rule-based demo still
-works. OpenRouter free-model availability and rate limits may change.
+works. Gemini model availability and rate limits may change.
 
 ```bash
 python -m venv .venv
@@ -47,8 +46,7 @@ python -m unittest discover -s tests -v
 2. Create an app in Streamlit Community Cloud and select this repository,
    branch `main`, and file `app.py`.
 3. In Streamlit app settings, add `GEMINI_API_KEY` under **Secrets** to enable
-   Gemini, or add `OPENROUTER_API_KEY` for the optional OpenRouter fallback.
-   Do not commit API keys to GitHub.
+   Gemini. Do not commit API keys to GitHub.
 4. Deploy and share the public Streamlit URL.
 
 The configured model provider receives recent chat messages to produce a

@@ -21,7 +21,6 @@ from schemas import (
     ServiceSelection,
     validation_message,
 )
-from openrouter_client import OpenRouterError, classify_message
 from gemini_client import GeminiError, classify_message as classify_gemini_message
 from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
 
@@ -401,18 +400,14 @@ def get_assistant_reply(
     user_text: str,
     state: Any,
     api_key: str | None = None,
-    provider: str = "openrouter",
 ) -> str:
     if state.get("pending_action"):
         return _handle_pending_action(user_text, state)
     if not api_key:
         return _get_rule_based_assistant_reply(user_text, state)
     try:
-        if provider == "gemini":
-            intent = classify_gemini_message(api_key, user_text, state)
-        else:
-            intent = classify_message(api_key, user_text, state)
-    except (OpenRouterError, GeminiError) as exc:
+        intent = classify_gemini_message(api_key, user_text, state)
+    except GeminiError as exc:
         local_reply = _get_rule_based_assistant_reply(user_text, state)
         return (
             f"تعذر الاتصال بالنموذج: {exc}\n\n"

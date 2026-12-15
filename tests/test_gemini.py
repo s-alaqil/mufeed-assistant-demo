@@ -5,12 +5,6 @@ from urllib.error import HTTPError
 from unittest.mock import patch
 
 from assistant import get_assistant_reply
-from openrouter_client import (
-    FREE_MODEL,
-    REQUEST_TIMEOUT_SECONDS,
-    OpenRouterError,
-    classify_message,
-)
 from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
 from schemas import AssistantIntent
 from gemini_client import (
@@ -61,57 +55,7 @@ class FakeGeminiResponse:
         ).encode("utf-8")
 
 
-class FakeResponse:
-    def __init__(self, content):
-        self.content = content
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_value, traceback):
-        return False
-
-    def read(self):
-        return json.dumps(
-            {
-                "choices": [
-                    {
-                        "message": {
-                            "content": json.dumps(self.content, ensure_ascii=False)
-                        }
-                    }
-                ]
-            }
-        ).encode("utf-8")
-
-
-class OpenRouterTests(unittest.TestCase):
-    def test_client_requests_free_router_and_parses_intent(self):
-        model_response = {
-            "intent": "create_booking",
-            "service": "تنظيف أسنان",
-            "appointment_date": (date.today() + timedelta(days=1)).isoformat(),
-            "appointment_time": "10:30",
-            "reply": "",
-        }
-        state = {
-            "messages": [{"role": "user", "content": "أريد تنظيف أسنان غدًا"}],
-            "flow": {"type": "create"},
-        }
-
-        with patch(
-            "openrouter_client.urlopen",
-            return_value=FakeResponse(model_response),
-        ) as mocked_urlopen:
-            result = classify_message("test-key", "أريد تنظيف أسنان غدًا", state)
-
-        request = mocked_urlopen.call_args.args[0]
-        payload = json.loads(request.data.decode("utf-8"))
-        self.assertEqual(payload["model"], FREE_MODEL)
-        self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
-        self.assertEqual(result.intent, "create_booking")
-        self.assertEqual(result.service, "تنظيف أسنان")
-
+class GeminiTests(unittest.TestCase):
     def test_model_extracted_booking_still_requires_user_confirmation(self):
         state = {
             "bookings": {"MF-2048": {"booking_id": "MF-2048", "status": "confirmed"}},
@@ -127,7 +71,7 @@ class OpenRouterTests(unittest.TestCase):
             }
         )
 
-        with patch("assistant.classify_message", return_value=intent):
+        with patch("assistant.classify_gemini_message", return_value=intent):
             reply = get_assistant_reply(
                 "أبغى موعد تنظيف الأسنان غدًا الساعة 10:30",
                 state,
@@ -155,7 +99,7 @@ class OpenRouterTests(unittest.TestCase):
             }
         )
 
-        with patch("assistant.classify_message", return_value=intent):
+        with patch("assistant.classify_gemini_message", return_value=intent):
             reply = get_assistant_reply(
                 "ما شروط استرداد المبلغ؟",
                 state,
@@ -177,7 +121,7 @@ class OpenRouterTests(unittest.TestCase):
             }
         )
 
-        with patch("assistant.classify_message", return_value=intent):
+        with patch("assistant.classify_gemini_message", return_value=intent):
             reply = get_assistant_reply(
                 "انتظرت كثيرًا وأريد تقديم شكوى",
                 state,
@@ -186,35 +130,6 @@ class OpenRouterTests(unittest.TestCase):
 
         self.assertEqual(reply, COMPLAINT_RESPONSES_AR["waiting_time"])
         self.assertIsNone(state["flow"])
-
-    def test_api_timeout_is_bounded_and_reported(self):
-        state = {"messages": [], "flow": None}
-
-        with patch(
-            "openrouter_client.urlopen",
-            side_effect=TimeoutError,
-        ) as mocked_urlopen:
-            with self.assertRaisesRegex(OpenRouterError, "15 ثانية"):
-                classify_message("test-key", "مرحبا", state)
-
-        self.assertEqual(
-            mocked_urlopen.call_args.kwargs["timeout"],
-            REQUEST_TIMEOUT_SECONDS,
-        )
-
-    def test_rate_limit_has_actionable_error(self):
-        state = {"messages": [], "flow": None}
-        rate_limit = HTTPError(
-            "https://openrouter.ai/api/v1/chat/completions",
-            429,
-            "Too Many Requests",
-            hdrs=None,
-            fp=None,
-        )
-
-        with patch("openrouter_client.urlopen", side_effect=rate_limit):
-            with self.assertRaisesRegex(OpenRouterError, "بلغ حد الاستخدام"):
-                classify_message("test-key", "مرحبا", state)
 
     def test_gemini_uses_supported_model_and_parses_intent(self):
         model_response = {
@@ -309,8 +224,8 @@ class OpenRouterTests(unittest.TestCase):
         }
 
         with patch(
-            "assistant.classify_message",
-            side_effect=OpenRouterError("انتهت مهلة الاتصال"),
+            "assistant.classify_gemini_message",
+            side_effect=GeminiError("انتهت مهلة الاتصال"),
         ):
             reply = get_assistant_reply(
                 "أريد حجز موعد",
