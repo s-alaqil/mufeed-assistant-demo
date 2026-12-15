@@ -61,6 +61,13 @@ st.markdown(
     }
     .hero h1 { margin: 0 0 .3rem 0; font-size: 2rem; text-align: right; }
     .hero p { margin: 0; color: #47696a; text-align: right; }
+    .quick-actions-title {
+        direction: rtl;
+        text-align: center;
+        font-size: 1.15rem;
+        font-weight: 600;
+        margin-bottom: .75rem;
+    }
     .stButton > button {
         border-radius: 14px;
         border: 1px solid #d5e8e5;
@@ -123,20 +130,25 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    st.markdown("#### اختصارات سريعة")
-    quick_actions = [
-        ("📅 احجز موعدًا", "أريد حجز موعد"),
-        ("🔄 غيّر موعدي", "أريد إعادة جدولة الحجز MF-2048"),
-        ("✖️ ألغِ موعدي", "أريد إلغاء الحجز MF-2048"),
-    ]
     prompt = None
-    columns = st.columns(len(quick_actions))
-    for column, (label, action_prompt) in zip(columns, quick_actions):
-        if column.button(
-            label,
-            use_container_width=True,
-        ):
-            prompt = action_prompt
+    _, shortcuts, _ = st.columns([1, 5, 1])
+    with shortcuts:
+        st.markdown(
+            '<div class="quick-actions-title">اختصارات سريعة</div>',
+            unsafe_allow_html=True,
+        )
+        quick_actions = [
+            ("📅 احجز موعدًا", "أريد حجز موعد"),
+            ("🔄 غيّر موعدي", "أريد إعادة جدولة الحجز MF-2048"),
+            ("✖️ ألغِ موعدي", "أريد إلغاء الحجز MF-2048"),
+        ]
+        columns = st.columns(len(quick_actions))
+        for column, (label, action_prompt) in zip(columns, quick_actions):
+            if column.button(
+                label,
+                use_container_width=True,
+            ):
+                prompt = action_prompt
 
     st.markdown("---")
     for message in st.session_state.messages:
