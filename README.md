@@ -15,8 +15,6 @@ Streamlit session. No real appointment or payment is changed.
 - Explicit confirmation before creating, rescheduling, cancelling, or
   simulating a refund.
 - A seeded demo booking (`MF-2048`) for trying existing-booking flows.
-- Optional Qwen tokenizer count adapted from the Colab notebook. It is an
-  estimate, not the token count of a chat model.
 - No OpenAI key, paid API, real payment processing, or patient data storage.
 
 ## Run locally

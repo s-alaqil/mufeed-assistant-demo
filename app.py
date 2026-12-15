@@ -119,44 +119,6 @@ def init_state() -> None:
         st.session_state.pending_action = None
     if "flow" not in st.session_state:
         st.session_state.flow = None
-    if "token_count" not in st.session_state:
-        st.session_state.token_count = None
-    if "token_text_counted" not in st.session_state:
-        st.session_state.token_text_counted = None
-
-
-@st.cache_resource
-def load_tokenizer() -> Any:
-    from transformers import AutoTokenizer
-
-    return AutoTokenizer.from_pretrained("Qwen/Qwen3-0.6B")
-
-
-def render_token_estimator() -> None:
-    with st.expander("🔢 حاسبة التوكنات من دفتر Colab"):
-        st.caption(
-            "تقدير باستخدام Tokenizer الخاص بـ Qwen فقط؛ قد يختلف عن التوكنات "
-            "المحاسب عليها لدى مزوّد نموذج المحادثة."
-        )
-        text = st.text_area("النص المراد تحليله", key="token_text", height=90)
-        if st.button("احسب التوكنات", key="count_tokens"):
-            if not text.strip():
-                st.warning("أدخل نصًا أولًا.")
-                return
-            try:
-                tokenizer = load_tokenizer()
-                st.session_state.token_count = len(
-                    tokenizer.encode(text, add_special_tokens=False)
-                )
-                st.session_state.token_text_counted = text
-            except (ImportError, OSError, ValueError) as exc:
-                st.error(f"تعذر تحميل Tokenizer الخاص بـ Qwen: {exc}")
-                return
-        if (
-            st.session_state.token_count is not None
-            and st.session_state.token_text_counted == text
-        ):
-            st.metric("عدد التوكنات التقريبي", st.session_state.token_count)
 
 
 def render_sidebar() -> None:
@@ -235,7 +197,6 @@ def main() -> None:
             prompt = action_prompt
 
     st.markdown("---")
-    render_token_estimator()
     for message in st.session_state.messages:
         render_message(message)
 
