@@ -170,7 +170,8 @@ class BookingActionTests(unittest.TestCase):
         self.assertEqual(NO_SHOW_POLICY, POLICIES_AR["no_show"])
         self.assertIn("لا تخمّن", POLICIES_AR["doctors"])
         self.assertIn("لن أخمن", POLICIES_AR["unknown"])
-        self.assertIn("محاكاة فقط", POLICIES_AR["refund"])
+        self.assertIn("قبل الموعد بـ 24 ساعة على الأقل", POLICIES_AR["refund"])
+        self.assertIn("لا توجد حركة مالية حقيقية", POLICIES_AR["refund"])
 
 
 if __name__ == "__main__":

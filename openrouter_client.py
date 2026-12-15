@@ -8,6 +8,7 @@ from urllib.request import Request, urlopen
 
 from pydantic import ValidationError
 
+from policies import POLICIES_AR
 from schemas import AssistantIntent
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -38,11 +39,16 @@ def classify_message(api_key: str, user_text: str, state: Any) -> AssistantInten
         "وأعد كائن JSON فقط بالمفاتيح intent, service, appointment_date, "
         "appointment_time, booking_id, reply. "
         "القيم المسموحة لـ intent هي create_booking وreschedule وcancel وrefund "
-        "وno_show_policy وgeneral. "
+        "وno_show_policy وpolicy_query وgeneral. عند السؤال عن شرط أو سياسة، "
+        "استخدم policy_query وحدد policy_topic من: general, services, booking, "
+        "cancellation, reschedule, refund, no_show, doctors, complaints, unknown. "
         "الخدمات المعتمدة: فحص أسنان، تنظيف أسنان، استشارة. اكتب التاريخ بصيغة "
         "YYYY-MM-DD والوقت بصيغة HH:MM، واستخدم null لما لا تعرفه. التاريخ "
         f"اليوم هو {date.today().isoformat()}. حالة المحادثة الحالية: "
         f"{json.dumps(active_flow, ensure_ascii=False)}. "
+        f"مرجع السياسات المعتمد: {json.dumps(POLICIES_AR, ensure_ascii=False)}. "
+        "عند سؤال المستخدم عن السياسة، لا تصغ شرطًا من عندك؛ اختر موضوع السياسة "
+        "وسيُستخدم النص المعتمد كما هو. إذا لم تجد الجواب في المرجع، اختر unknown. "
         "استخرج فقط ما ذكره المستخدم صراحة أو ما يفهم بوضوح من السياق. لا تدّع "
         "أن حجزًا أو إلغاءً أو استردادًا نُفذ. اجعل reply ردًا عربيًا موجزًا "
         "للاستفسارات العامة فقط؛ لا تقدم تشخيصًا طبيًا ولا تطلب بيانات مريض."

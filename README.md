@@ -54,8 +54,7 @@ enter real patient or other sensitive personal information in this demo.
 
 ## Demo policy
 
-The Arabic demo policy catalog is in `policies.py`. It covers booking,
-cancellation, rescheduling, simulated refunds, no-shows, supported services,
-doctors, and complaints. Unknown policy questions must not be guessed; the
-catalog also notes that no official clinic contact details are configured.
-These are fictional sample rules, not real clinic or legal advice.
+The human-readable Arabic policy with explicit conditions and examples is in
+`POLICY_AR.md`; the response strings used by the app are in `policies.py`.
+Update both when changing a demo rule. These are fictional sample rules, not
+real clinic policies.

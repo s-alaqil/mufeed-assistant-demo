@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from assistant import get_assistant_reply
 from openrouter_client import FREE_MODEL, classify_message
+from policies import POLICIES_AR
 from schemas import AssistantIntent
 
 
@@ -88,6 +89,28 @@ class OpenRouterTests(unittest.TestCase):
         confirmation = get_assistant_reply("نعم", state, api_key="test-key")
         self.assertIn("تم إنشاء حجز تجريبي", confirmation)
         self.assertEqual(len(state["bookings"]), 2)
+
+    def test_policy_questions_return_the_approved_policy_text(self):
+        state = {
+            "bookings": {},
+            "pending_action": None,
+            "flow": None,
+        }
+        intent = AssistantIntent.model_validate(
+            {
+                "intent": "policy_query",
+                "policy_topic": "refund",
+            }
+        )
+
+        with patch("assistant.classify_message", return_value=intent):
+            reply = get_assistant_reply(
+                "ما شروط استرداد المبلغ؟",
+                state,
+                api_key="test-key",
+            )
+
+        self.assertEqual(reply, POLICIES_AR["refund"])
 
 
 if __name__ == "__main__":

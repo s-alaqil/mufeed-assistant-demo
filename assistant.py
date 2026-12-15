@@ -22,6 +22,7 @@ from schemas import (
     validation_message,
 )
 from openrouter_client import OpenRouterError, classify_message
+from policies import POLICIES_AR
 
 AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok"}
 NEGATIVE = {"لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel"}
@@ -306,6 +307,9 @@ def _handle_model_intent(state: Any, intent: AssistantIntent) -> str:
     if intent.intent == "no_show_policy":
         state["flow"] = None
         return get_no_show_policy()["policy"]
+    if intent.intent == "policy_query":
+        state["flow"] = None
+        return POLICIES_AR[intent.policy_topic or "unknown"]
     if intent.intent == "general":
         state["flow"] = None
         return intent.reply or "كيف أستطيع مساعدتك؟"

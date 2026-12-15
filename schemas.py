@@ -28,8 +28,21 @@ class AssistantIntent(BaseModel):
         "cancel",
         "refund",
         "no_show_policy",
+        "policy_query",
         "general",
     ]
+    policy_topic: Literal[
+        "general",
+        "services",
+        "booking",
+        "cancellation",
+        "reschedule",
+        "refund",
+        "no_show",
+        "doctors",
+        "complaints",
+        "unknown",
+    ] | None = None
     service: str | None = None
     appointment_date: date | None = None
     appointment_time: time | None = None
