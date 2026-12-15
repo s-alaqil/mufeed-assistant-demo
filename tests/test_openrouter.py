@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from assistant import get_assistant_reply
 from openrouter_client import FREE_MODEL, classify_message
-from policies import POLICIES_AR
+from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
 from schemas import AssistantIntent
 
 
@@ -111,6 +111,29 @@ class OpenRouterTests(unittest.TestCase):
             )
 
         self.assertEqual(reply, POLICIES_AR["refund"])
+
+    def test_complaint_intent_returns_the_matching_approved_response(self):
+        state = {
+            "bookings": {},
+            "pending_action": None,
+            "flow": None,
+        }
+        intent = AssistantIntent.model_validate(
+            {
+                "intent": "complaint",
+                "complaint_type": "waiting_time",
+            }
+        )
+
+        with patch("assistant.classify_message", return_value=intent):
+            reply = get_assistant_reply(
+                "انتظرت كثيرًا وأريد تقديم شكوى",
+                state,
+                api_key="test-key",
+            )
+
+        self.assertEqual(reply, COMPLAINT_RESPONSES_AR["waiting_time"])
+        self.assertIsNone(state["flow"])
 
 
 if __name__ == "__main__":

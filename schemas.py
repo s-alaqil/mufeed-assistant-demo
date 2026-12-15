@@ -29,6 +29,7 @@ class AssistantIntent(BaseModel):
         "refund",
         "no_show_policy",
         "policy_query",
+        "complaint",
         "general",
     ]
     policy_topic: Literal[
@@ -43,6 +44,15 @@ class AssistantIntent(BaseModel):
         "complaints",
         "unknown",
     ] | None = None
+    complaint_type: Literal[
+        "appointment",
+        "waiting_time",
+        "staff",
+        "billing",
+        "service",
+        "other",
+    ] | None = None
+    reported_no_show: bool = False
     service: str | None = None
     appointment_date: date | None = None
     appointment_time: time | None = None

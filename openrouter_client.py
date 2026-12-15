@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 
 from pydantic import ValidationError
 
-from policies import POLICIES_AR
+from policies import COMPLAINT_RESPONSES_AR, DOCTORS_AR, POLICIES_AR
 from schemas import AssistantIntent
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -37,16 +37,24 @@ def classify_message(api_key: str, user_text: str, state: Any) -> AssistantInten
     system_prompt = (
         "أنت محلل نوايا لمساعد عيادة أسنان افتراضي. حلل الرسالة وسياق المحادثة "
         "وأعد كائن JSON فقط بالمفاتيح intent, service, appointment_date, "
-        "appointment_time, booking_id, reply. "
+        "appointment_time, booking_id, policy_topic, complaint_type, "
+        "reported_no_show, reply. "
         "القيم المسموحة لـ intent هي create_booking وreschedule وcancel وrefund "
-        "وno_show_policy وpolicy_query وgeneral. عند السؤال عن شرط أو سياسة، "
+        "وno_show_policy وpolicy_query وcomplaint وgeneral. عند السؤال عن شرط أو سياسة، "
         "استخدم policy_query وحدد policy_topic من: general, services, booking, "
         "cancellation, reschedule, refund, no_show, doctors, complaints, unknown. "
+        "إذا عبّر المستخدم عن شكوى، استخدم intent=complaint وحدد complaint_type "
+        "من appointment, waiting_time, staff, billing, service, other. "
+        "إذا طلب استردادًا وقال إنه لم يحضر الموعد، اجعل reported_no_show=true "
+        "ولا تعتبره ملغيًا. "
         "الخدمات المعتمدة: فحص أسنان، تنظيف أسنان، استشارة. اكتب التاريخ بصيغة "
         "YYYY-MM-DD والوقت بصيغة HH:MM، واستخدم null لما لا تعرفه. التاريخ "
         f"اليوم هو {date.today().isoformat()}. حالة المحادثة الحالية: "
         f"{json.dumps(active_flow, ensure_ascii=False)}. "
         f"مرجع السياسات المعتمد: {json.dumps(POLICIES_AR, ensure_ascii=False)}. "
+        f"قائمة الأطباء الخيالية: {json.dumps(DOCTORS_AR, ensure_ascii=False)}. "
+        f"ردود الشكاوى المعتمدة: "
+        f"{json.dumps(COMPLAINT_RESPONSES_AR, ensure_ascii=False)}. "
         "عند سؤال المستخدم عن السياسة، لا تصغ شرطًا من عندك؛ اختر موضوع السياسة "
         "وسيُستخدم النص المعتمد كما هو. إذا لم تجد الجواب في المرجع، اختر unknown. "
         "استخرج فقط ما ذكره المستخدم صراحة أو ما يفهم بوضوح من السياق. لا تدّع "

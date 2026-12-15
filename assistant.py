@@ -22,7 +22,7 @@ from schemas import (
     validation_message,
 )
 from openrouter_client import OpenRouterError, classify_message
-from policies import POLICIES_AR
+from policies import COMPLAINT_RESPONSES_AR, POLICIES_AR
 
 AFFIRMATIVE = {"نعم", "نعم اؤكد", "اؤكد", "موافق", "موافقة", "تمام", "نعم تمام", "yes", "ok"}
 NEGATIVE = {"لا", "لا اؤكد", "الغاء", "الغ", "no", "cancel"}
@@ -43,7 +43,16 @@ SERVICE_REQUEST_WORDS = {
     "جديد",
     "خدمه",
 }
-COMPLAINT_MARKERS = ("مشك", "شكوى", "شكايه")
+COMPLAINT_MARKERS = ("مشك", "شكوى", "شكايه", "complaint", "problem")
+NO_SHOW_MARKERS = (
+    "لم احضر",
+    "ما حضرت",
+    "عدم الحضور",
+    "فاتني الموعد",
+    "no show",
+    "did not attend",
+    "didn't attend",
+)
 
 
 def _normalize(text: str) -> str:
@@ -97,8 +106,28 @@ def _format_booking(booking: dict[str, Any]) -> str:
     )
 
 
+def _complaint_type(text: str) -> str:
+    complaint_terms = {
+        "appointment": ("حجز", "موعد", "الغاء", "تعديل", "booking", "appointment"),
+        "waiting_time": ("انتظار", "تأخير", "تاخير", "انتظرت", "wait", "late"),
+        "staff": ("موظف", "موظفة", "تعامل", "استقبال", "staff"),
+        "billing": ("رسوم", "مبلغ", "دفع", "استرداد", "refund", "payment"),
+        "service": ("الخدمة", "خدمه", "تنظيف", "فحص", "service"),
+    }
+    for complaint_type, terms in complaint_terms.items():
+        if any(term in text for term in terms):
+            return complaint_type
+    return "other"
+
+
+def _reports_no_show(text: str) -> bool:
+    return any(marker in text for marker in NO_SHOW_MARKERS)
+
+
 def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
     flow_type = flow["type"]
+    if flow_type == "refund" and _reports_no_show(text):
+        flow["reported_no_show"] = True
     booking_id = flow.get("booking_id") or _extract_booking_id(text)
     if booking_id:
         flow["booking_id"] = booking_id
@@ -182,7 +211,11 @@ def _prepare_flow(state: Any, flow: dict[str, Any], text: str) -> str:
 
     if flow_type == "refund":
         try:
-            result = prepare_refund(state["bookings"], flow["booking_id"])
+            result = prepare_refund(
+                state["bookings"],
+                flow["booking_id"],
+                reported_no_show=flow.get("reported_no_show", False),
+            )
         except ValueError as exc:
             state["flow"] = None
             return str(exc)
@@ -262,13 +295,20 @@ def _get_rule_based_assistant_reply(user_text: str, state: Any) -> str:
     if state.get("pending_action"):
         return _handle_pending_action(user_text, state)
 
+    if any(
+        phrase in normalized
+        for phrase in ("انواع الشكاوي", "قائمه الشكاوي", "ما الشكاوي")
+    ):
+        state["flow"] = None
+        return POLICIES_AR["complaints"]
+
+    if any(word in normalized for word in ("طبيب", "اطباء", "دكتور", "doctor")):
+        state["flow"] = None
+        return POLICIES_AR["doctors"]
+
     if any(marker in normalized for marker in COMPLAINT_MARKERS):
         state["flow"] = None
-        return (
-            "آسف لسماع ذلك. أنا مساعد تجريبي ولا أستطيع الوصول إلى سجلات "
-            "الزيارات أو تسجيل شكوى فعلية. للحجز أو تعديل الموعد أو الإلغاء، "
-            "اكتب ما تريد وسأساعدك."
-        )
+        return COMPLAINT_RESPONSES_AR[_complaint_type(normalized)]
 
     current_flow = state.get("flow")
     if current_flow:
@@ -308,6 +348,9 @@ def _handle_model_intent(state: Any, intent: AssistantIntent) -> str:
     if intent.intent == "policy_query":
         state["flow"] = None
         return POLICIES_AR[intent.policy_topic or "unknown"]
+    if intent.intent == "complaint":
+        state["flow"] = None
+        return COMPLAINT_RESPONSES_AR[intent.complaint_type or "other"]
     if intent.intent == "general":
         state["flow"] = None
         return intent.reply or "كيف أستطيع مساعدتك؟"
@@ -339,6 +382,8 @@ def _handle_model_intent(state: Any, intent: AssistantIntent) -> str:
         flow["time"] = intent.appointment_time.strftime("%H:%M")
     if intent.booking_id:
         flow["booking_id"] = intent.booking_id.upper()
+    if intent.reported_no_show:
+        flow["reported_no_show"] = True
 
     state["flow"] = flow
     return _prepare_flow(state, flow, "")

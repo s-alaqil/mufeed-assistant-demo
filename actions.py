@@ -55,6 +55,7 @@ def _validate_time(value: Any) -> str:
 
 def seed_bookings() -> dict[str, dict[str, Any]]:
     demo_date = date.today() + timedelta(days=7)
+    confirmed_at = datetime.now().isoformat(timespec="seconds")
     booking_id = "MF-2048"
     return {
         booking_id: {
@@ -63,6 +64,7 @@ def seed_bookings() -> dict[str, dict[str, Any]]:
             "date": demo_date.isoformat(),
             "time": "10:30",
             "status": "confirmed",
+            "confirmed_at": confirmed_at,
             "payment_status": "paid_demo",
             "refund_status": "not_requested",
         }
@@ -103,6 +105,7 @@ def create_booking(
         "date": normalized_date,
         "time": normalized_time,
         "status": "confirmed",
+        "confirmed_at": datetime.now().isoformat(timespec="seconds"),
         "payment_status": "paid_demo",
         "refund_status": "not_requested",
     }
@@ -172,35 +175,71 @@ def prepare_cancellation(
 def prepare_refund(
     bookings: dict[str, dict[str, Any]],
     booking_id: Any,
+    reported_no_show: bool = False,
 ) -> dict[str, Any]:
     booking = _find_booking(bookings, booking_id)
-    if booking["status"] == "no_show":
-        raise ValueError(f"الحجوزات التي لم يحضر صاحبها غير مؤهلة. {REFUND_NOTICE}")
-    if booking["status"] != "cancelled":
+    if reported_no_show and booking["status"] != "confirmed":
+        raise ValueError("يجب أن يكون الموعد مؤكدًا قبل تسجيل عدم الحضور.")
+    if not reported_no_show and booking["status"] not in {"cancelled", "no_show"}:
         raise ValueError("ألغِ الحجز أولًا قبل طلب الاسترداد التجريبي.")
     if booking["payment_status"] != "paid_demo":
         raise ValueError("لا يوجد دفع تجريبي مسجل لهذا الحجز.")
     if booking["refund_status"] == "simulated_refunded":
         raise ValueError("تم تسجيل الاسترداد التجريبي لهذا الحجز مسبقًا.")
 
-    appointment = datetime.fromisoformat(f"{booking['date']}T{booking['time']}")
-    hours_until_appointment = (appointment - datetime.now()).total_seconds() / 3600
-    if hours_until_appointment < 24:
-        raise ValueError(
-            f"هذا الحجز غير مؤهل حسب السياسة التجريبية. {REFUND_NOTICE}"
-        )
+    refund_booking = (
+        {**booking, "status": "no_show"} if reported_no_show else booking
+    )
+    fee_percent = _refund_fee_percent(refund_booking)
+    fee_description = (
+        "دون رسوم (0%)" if fee_percent == 0 else f"برسوم محاكاة {fee_percent}%"
+    )
 
     return {
         "ok": True,
         "pending_action": {
             "type": "refund",
             "booking_id": booking["booking_id"],
+            "fee_percent": fee_percent,
+            "reported_no_show": reported_no_show,
         },
         "message": (
-            f"الحجز مؤهل لمحاكاة الاسترداد. {REFUND_NOTICE} "
+            f"الحجز مؤهل لمحاكاة الاسترداد {fee_description}. {REFUND_NOTICE} "
             "اطلب تأكيد المستخدم قبل تسجيل المحاكاة."
         ),
     }
+
+
+def _refund_fee_percent(booking: dict[str, Any], now: datetime | None = None) -> int:
+    if booking["status"] == "no_show" and not booking.get("confirmed_at"):
+        raise ValueError("لا تتوفر بيانات تؤكد أن موعد عدم الحضور كان مؤكدًا.")
+
+    try:
+        appointment = datetime.fromisoformat(
+            f"{booking['date']}T{booking['time']}"
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("تعذر التحقق من تاريخ ووقت الموعد للاسترداد.") from exc
+
+    now = now or datetime.now()
+    refund_deadline = appointment + timedelta(days=14)
+    if now < appointment:
+        raise ValueError("يمكن تقديم طلب الاسترداد بعد موعد الحجز وحتى 14 يومًا منه.")
+    if now > refund_deadline:
+        raise ValueError("انتهت مهلة طلب الاسترداد، وهي 14 يومًا بعد موعد الحجز.")
+
+    if booking["status"] == "no_show":
+        return 20
+
+    try:
+        cancelled_at = datetime.fromisoformat(booking["cancelled_at"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("لا تتوفر بيانات وقت الإلغاء للتحقق من رسوم الاسترداد.") from exc
+
+    notice_before_appointment = appointment - cancelled_at
+    if notice_before_appointment >= timedelta(hours=24):
+        return 0
+    return 20
 
 
 def confirm_pending_action(
@@ -247,6 +286,7 @@ def confirm_pending_action(
         if booking["status"] != "confirmed":
             raise ValueError("لم يعد هذا الحجز مؤكدًا.")
         booking["status"] = "cancelled"
+        booking["cancelled_at"] = datetime.now().isoformat(timespec="seconds")
         result = "تم تسجيل إلغاء تجريبي للحجز."
     elif action_type == "reschedule":
         if booking["status"] != "confirmed":
@@ -255,16 +295,32 @@ def confirm_pending_action(
         booking["time"] = _validate_time(pending_action.get("new_time"))
         result = "تم تسجيل تغيير الموعد التجريبي."
     elif action_type == "refund":
-        if booking["status"] != "cancelled":
-            raise ValueError("يجب أن يكون الحجز ملغيًا قبل الاسترداد التجريبي.")
         if booking["refund_status"] == "simulated_refunded":
             raise ValueError("تم تسجيل الاسترداد التجريبي لهذا الحجز مسبقًا.")
-        appointment = datetime.fromisoformat(f"{booking['date']}T{booking['time']}")
-        hours_until_appointment = (appointment - datetime.now()).total_seconds() / 3600
-        if hours_until_appointment < 24:
-            raise ValueError("انتهت أهلية الاسترداد حسب السياسة التجريبية.")
+        reported_no_show = bool(pending_action.get("reported_no_show"))
+        if reported_no_show and booking["status"] != "confirmed":
+            raise ValueError("يجب أن يكون الموعد مؤكدًا قبل تسجيل عدم الحضور.")
+        if not reported_no_show and booking["status"] not in {"cancelled", "no_show"}:
+            raise ValueError("يجب إلغاء الحجز أو تسجيل عدم الحضور قبل الاسترداد.")
+        if booking["payment_status"] != "paid_demo":
+            raise ValueError("لا يوجد دفع تجريبي مسجل لهذا الحجز.")
+        refund_booking = (
+            {**booking, "status": "no_show"} if reported_no_show else booking
+        )
+        fee_percent = _refund_fee_percent(refund_booking)
+        if reported_no_show:
+            booking["status"] = "no_show"
         booking["refund_status"] = "simulated_refunded"
-        result = "تم تسجيل استرداد تجريبي؛ لم تتم أي حركة مالية حقيقية."
+        booking["refund_fee_percent"] = fee_percent
+        fee_description = (
+            "دون رسوم محاكاة (0%)"
+            if fee_percent == 0
+            else f"مع رسوم محاكاة {fee_percent}%"
+        )
+        result = (
+            f"تم تسجيل استرداد تجريبي {fee_description}؛ "
+            "لم تتم أي حركة مالية حقيقية."
+        )
     else:
         raise ValueError("نوع الإجراء المعلّق غير معروف.")
 
