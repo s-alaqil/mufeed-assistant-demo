@@ -1,5 +1,7 @@
 # Mufeed — Arabic Dental Clinic Assistant Demo
 
+**Live demo:** https://mufeed-assistant-demo-hjecyz2kgkbugegruyszrp.streamlit.app/
+
 Mufeed is an Arabic-first interactive demo for a fictional dental clinic.
 It can use OpenAI to classify messages in Arabic, English, or Arabizi and
 extract booking details. Policy and complaint replies come from local files,
