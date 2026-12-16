@@ -2,7 +2,8 @@
 
 **Live demo:** https://mufeed-assistant-demo-hjecyz2kgkbugegruyszrp.streamlit.app/
 
-ممتنة لهذه التجربة الرائعه ، مع ا لطيفة العبدالمحسن و اكاديمية سدايا @sdaia Academy
+ممتنة لهذه التجربة الرائعه ، مع ا لطيفة العبدالمحسن و اكاديمية سدايا @SDAIAAcademy
+
 
 Mufeed is an Arabic-first interactive demo for a fictional dental clinic.
 It can use OpenAI to classify messages in Arabic, English, or Arabizi and
